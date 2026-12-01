@@ -67,12 +67,20 @@ REVOKE INSERT, UPDATE, DELETE ON public.organizations FROM anon;
 GRANT SELECT ON public.blood_requests TO anon;
 GRANT SELECT ON public.organizations TO anon;
 
--- Tighten privileges for authenticated (non-admin authenticated users also get
--- zero rows via RLS policies below)
+-- Tighten privileges for authenticated (RLS enforces admin-only access on these tables)
 REVOKE ALL ON public.registration_rate_limits FROM authenticated;
 REVOKE INSERT ON public.donors FROM authenticated;
 REVOKE INSERT, UPDATE, DELETE ON public.profiles FROM authenticated;
 REVOKE INSERT, UPDATE, DELETE ON public.audit_log FROM authenticated;
+
+GRANT SELECT ON public.organizations TO authenticated;
+GRANT SELECT, UPDATE, DELETE ON public.donors TO authenticated;
+GRANT SELECT ON public.profiles TO authenticated;
+GRANT SELECT, INSERT, UPDATE ON public.blood_requests TO authenticated;
+GRANT SELECT ON public.request_responses TO authenticated;
+GRANT SELECT ON public.device_tokens TO authenticated;
+GRANT SELECT ON public.notification_log TO authenticated;
+GRANT SELECT ON public.audit_log TO authenticated;
 
 -- 4. Policies: organizations (public config only, no PII)
 CREATE POLICY "Public can read organizations config"

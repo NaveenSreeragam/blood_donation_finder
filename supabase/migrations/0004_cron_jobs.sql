@@ -7,7 +7,7 @@
 
 CREATE EXTENSION IF NOT EXISTS pg_cron WITH SCHEMA extensions;
 
-DO $$
+DO $do$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_cron') THEN
     PERFORM cron.unschedule('campusblood-expire-requests')
@@ -18,8 +18,8 @@ BEGIN
     PERFORM cron.schedule(
       'campusblood-expire-requests',
       '*/5 * * * *',
-      $$SELECT public.expire_overdue_blood_requests();$$
+      'SELECT public.expire_overdue_blood_requests();'
     );
   END IF;
 END;
-$$;
+$do$;
