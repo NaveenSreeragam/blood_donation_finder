@@ -82,6 +82,10 @@ GRANT SELECT ON public.device_tokens TO authenticated;
 GRANT SELECT ON public.notification_log TO authenticated;
 GRANT SELECT ON public.audit_log TO authenticated;
 
+-- Ensure service_role has full access to all tables and sequences
+GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO service_role;
+
 -- 4. Policies: organizations (public config only, no PII)
 CREATE POLICY "Public can read organizations config"
   ON public.organizations

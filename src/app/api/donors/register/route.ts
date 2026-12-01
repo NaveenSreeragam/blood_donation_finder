@@ -112,9 +112,30 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    console.error('register_donor RPC error:', error.message);
+    console.error('register_donor RPC error:', {
+      code: error.code,
+      message: error.message,
+      details: error.details,
+      hint: error.hint,
+    });
+
+    if (error.code === '23503') {
+      return NextResponse.json(
+        {
+          error:
+            'Organization record not found in database. Please run supabase/seed.sql first.',
+        },
+        { status: 500 }
+      );
+    }
+
     return NextResponse.json(
-      { error: 'Could not save registration. Please try again.' },
+      {
+        error:
+          process.env.NODE_ENV !== 'production'
+            ? `Could not save registration: ${error.message}`
+            : 'Could not save registration. Please try again.',
+      },
       { status: 500 }
     );
   }

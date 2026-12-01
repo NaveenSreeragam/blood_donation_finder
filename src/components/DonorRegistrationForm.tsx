@@ -14,6 +14,10 @@ import {
   normalizeIndianPhone,
   type DonorValidationErrors,
 } from '@/lib/donor-registration/validation';
+import {
+  requestPushTokenFromBrowser,
+  subscribeForegroundPush,
+} from '@/lib/push/fcm-client';
 
 const STORAGE_KEY = 'campusblood_donor_auth';
 
@@ -22,6 +26,7 @@ interface StoredDonorAuth {
   editKey: string;
   isAvailable: boolean;
   lastDonationDate: string | null;
+  pushEnabled?: boolean;
 }
 
 declare global {
@@ -80,6 +85,25 @@ export function DonorRegistrationForm() {
   const [selfSaving, setSelfSaving] = useState(false);
   const [selfMessage, setSelfMessage] = useState('');
   const [selfError, setSelfError] = useState('');
+
+  // Push notification registration state (Phase 2)
+  const [pushLoading, setPushLoading] = useState(false);
+  const [pushMessage, setPushMessage] = useState('');
+  const [pushError, setPushError] = useState('');
+  const [foregroundAlert, setForegroundAlert] = useState<{
+    title: string;
+    body: string;
+  } | null>(null);
+
+  useEffect(() => {
+    let unsubscribe = () => {};
+    subscribeForegroundPush((msg) => {
+      setForegroundAlert({ title: msg.title, body: msg.body });
+    }).then((unsub) => {
+      unsubscribe = unsub;
+    });
+    return () => unsubscribe();
+  }, []);
 
   useEffect(() => {
     try {
@@ -252,11 +276,66 @@ export function DonorRegistrationForm() {
         setSelfError(data.error || 'Could not stop notifications.');
         return;
       }
+      const updated: StoredDonorAuth = {
+        ...savedAuth,
+        pushEnabled: false,
+      };
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+      setSavedAuth(updated);
+      setPushMessage('');
       setSelfMessage('Notifications have been disabled for your record.');
     } catch {
       setSelfError('Network error. Please try again.');
     } finally {
       setSelfSaving(false);
+    }
+  }
+
+  async function handleEnablePushNotifications() {
+    if (!savedAuth) return;
+    setPushLoading(true);
+    setPushMessage('');
+    setPushError('');
+
+    try {
+      const result = await requestPushTokenFromBrowser();
+      if (!result.ok || !result.token) {
+        setPushError(
+          result.error || 'Could not enable push notifications on this device.'
+        );
+        return;
+      }
+
+      const res = await fetch('/api/donors/device-token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          donorId: savedAuth.donorId,
+          editKey: savedAuth.editKey,
+          token: result.token,
+          platform: result.platform || 'web',
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        setPushError(data.error || 'Could not save push token on the server.');
+        return;
+      }
+
+      const updated: StoredDonorAuth = {
+        ...savedAuth,
+        pushEnabled: true,
+      };
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+      setSavedAuth(updated);
+      setPushMessage(
+        'Push notifications are enabled on this device. Your coordinator can now send you a test alert.'
+      );
+    } catch {
+      setPushError('Network error while saving push notification token.');
+    } finally {
+      setPushLoading(false);
     }
   }
 
@@ -315,6 +394,69 @@ export function DonorRegistrationForm() {
               {selfError}
             </p>
           ) : null}
+
+          {foregroundAlert ? (
+            <div
+              role="status"
+              className="mt-3 rounded-[4px] border border-[#B3261E] bg-white p-3 text-sm text-[#1F2937]"
+            >
+              <p className="font-bold text-[#B3261E]">
+                {foregroundAlert.title}
+              </p>
+              <p className="mt-1">{foregroundAlert.body}</p>
+            </div>
+          ) : null}
+
+          <div className="mt-4 rounded-[4px] border border-gray-300 bg-gray-50 p-3">
+            <h3 className="text-sm font-bold text-[#1F2937]">
+              Push alerts on this device
+            </h3>
+            <p className="mt-1 text-xs text-gray-700">
+              Status:{' '}
+              <strong>
+                {savedAuth.pushEnabled ? 'Enabled' : 'Not enabled yet'}
+              </strong>
+              . Tap the button below to allow blood requirement alerts on this
+              phone.
+            </p>
+
+            {pushMessage ? (
+              <p
+                role="status"
+                className="mt-2 rounded-[4px] border border-gray-400 bg-white p-2 text-xs text-[#1F2937]"
+              >
+                {pushMessage}
+              </p>
+            ) : null}
+
+            {pushError ? (
+              <p
+                role="alert"
+                className="mt-2 rounded-[4px] border border-[#B3261E] bg-white p-2 text-xs text-[#B3261E]"
+              >
+                {pushError}
+              </p>
+            ) : null}
+
+            <div className="mt-3">
+              <button
+                type="button"
+                disabled={pushLoading}
+                onClick={handleEnablePushNotifications}
+                className={
+                  savedAuth.pushEnabled
+                    ? 'min-h-[44px] cursor-pointer rounded-[4px] border border-gray-400 bg-white px-4 py-2 text-sm font-medium text-[#1F2937] hover:bg-gray-100 disabled:opacity-60'
+                    : 'min-h-[44px] cursor-pointer rounded-[4px] bg-[#B3261E] px-4 py-2 text-sm font-medium text-white hover:bg-[#8F1D17] disabled:opacity-60'
+                }
+              >
+                {pushLoading
+                  ? 'Enabling alerts...'
+                  : savedAuth.pushEnabled
+                    ? 'Refresh push alerts on this device'
+                    : 'Enable push alerts'}
+              </button>
+            </div>
+          </div>
 
           <form onSubmit={handleSelfUpdate} className="mt-4 space-y-4">
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

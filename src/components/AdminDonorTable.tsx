@@ -30,6 +30,7 @@ export function AdminDonorTable({
   const [availabilityFilter, setAvailabilityFilter] = useState('ALL');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [statusBanner, setStatusBanner] = useState('');
   const [resetKeyBanner, setResetKeyBanner] = useState<{
     donorName: string;
     donorId: string;
@@ -106,6 +107,32 @@ export function AdminDonorTable({
       });
     } catch {
       setError('Network error while resetting edit key.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleSendTestPush(donor: Donor) {
+    setBusyId(donor.id);
+    setError('');
+    setStatusBanner('');
+
+    try {
+      const res = await fetch('/api/admin/push/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ donorId: donor.id }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || 'Could not send test push notification.');
+        return;
+      }
+      setStatusBanner(
+        `Test push sent to ${donor.full_name} (${data.sent} device${data.sent === 1 ? '' : 's'}).`
+      );
+    } catch {
+      setError('Network error while sending test push.');
     } finally {
       setBusyId(null);
     }
@@ -189,6 +216,15 @@ export function AdminDonorTable({
           className="rounded-[4px] border border-[#B3261E] bg-white p-3 text-sm text-[#B3261E]"
         >
           {error}
+        </p>
+      ) : null}
+
+      {statusBanner ? (
+        <p
+          role="status"
+          className="rounded-[4px] border border-gray-400 bg-gray-50 p-3 text-sm text-[#1F2937]"
+        >
+          {statusBanner}
         </p>
       ) : null}
 
@@ -301,9 +337,23 @@ export function AdminDonorTable({
                       <div className="text-gray-600">
                         {donor.is_active ? 'Active' : 'Deactivated'}
                       </div>
+                      <div className="text-gray-600">
+                        Push: {donor.notifications_enabled ? 'Enabled' : 'Off'}
+                      </div>
                     </td>
                     <td className="px-3 py-2">
                       <div className="flex flex-wrap gap-2">
+                        {donor.notifications_enabled ? (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleSendTestPush(donor)}
+                            className="min-h-[36px] cursor-pointer rounded-[4px] bg-[#B3261E] px-2 py-1 text-xs font-medium text-white hover:bg-[#8F1D17] disabled:opacity-50"
+                          >
+                            Send test push
+                          </button>
+                        ) : null}
+
                         <button
                           type="button"
                           disabled={isBusy}

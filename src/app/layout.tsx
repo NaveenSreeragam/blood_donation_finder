@@ -7,6 +7,10 @@ export const metadata: Metadata = {
   description:
     'Blood donor registry and requirement alerts for NSS college units.',
   manifest: '/manifest.json',
+  icons: {
+    icon: '/icons/icon-192.png',
+    apple: '/icons/icon-192.png',
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
