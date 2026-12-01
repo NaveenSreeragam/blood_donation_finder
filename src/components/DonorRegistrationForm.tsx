@@ -1,0 +1,751 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import Script from 'next/script';
+import {
+  BLOOD_GROUPS,
+  CLASS_OPTIONS,
+  DIVISION_OPTIONS,
+  SEMESTER_OPTIONS,
+  YEAR_OPTIONS,
+  getCampusNames,
+} from '@/config/college';
+import {
+  normalizeIndianPhone,
+  type DonorValidationErrors,
+} from '@/lib/donor-registration/validation';
+
+const STORAGE_KEY = 'campusblood_donor_auth';
+
+interface StoredDonorAuth {
+  donorId: string;
+  editKey: string;
+  isAvailable: boolean;
+  lastDonationDate: string | null;
+}
+
+declare global {
+  interface Window {
+    turnstile?: {
+      render: (
+        container: HTMLElement,
+        options: {
+          sitekey: string;
+          callback: (token: string) => void;
+          'expired-callback': () => void;
+          'error-callback': () => void;
+        }
+      ) => string;
+      reset: (widgetId?: string) => void;
+    };
+  }
+}
+
+export function DonorRegistrationForm() {
+  const campuses = getCampusNames();
+  const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '';
+
+  // Form fields
+  const [fullName, setFullName] = useState('');
+  const [campusName, setCampusName] = useState(campuses[0] || '');
+  const [bloodGroup, setBloodGroup] = useState('');
+  const [className, setClassName] = useState('');
+  const [division, setDivision] = useState('');
+  const [year, setYear] = useState('');
+  const [semester, setSemester] = useState('');
+  const [phone, setPhone] = useState('');
+  const [neverDonated, setNeverDonated] = useState(false);
+  const [lastDonationDate, setLastDonationDate] = useState('');
+  const [isAvailable, setIsAvailable] = useState(true);
+  const [consentAccepted, setConsentAccepted] = useState(false);
+  const [eligibilityConfirmed, setEligibilityConfirmed] = useState(false);
+  const [website, setWebsite] = useState(''); // Honeypot
+
+  // Turnstile state
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileScriptReady, setTurnstileScriptReady] = useState(false);
+  const turnstileContainerRef = useRef<HTMLDivElement | null>(null);
+  const turnstileWidgetIdRef = useRef<string | null>(null);
+
+  // Submission state
+  const [submitting, setSubmitting] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<DonorValidationErrors>({});
+  const [formError, setFormError] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
+
+  // Same-device saved donor state
+  const [savedAuth, setSavedAuth] = useState<StoredDonorAuth | null>(null);
+  const [selfAvailable, setSelfAvailable] = useState(true);
+  const [selfLastDonation, setSelfLastDonation] = useState('');
+  const [selfSaving, setSelfSaving] = useState(false);
+  const [selfMessage, setSelfMessage] = useState('');
+  const [selfError, setSelfError] = useState('');
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as StoredDonorAuth;
+        if (parsed.donorId && parsed.editKey) {
+          setSavedAuth(parsed);
+          setSelfAvailable(parsed.isAvailable);
+          setSelfLastDonation(parsed.lastDonationDate || '');
+        }
+      }
+    } catch {
+      // Ignore corrupt localStorage
+    }
+  }, []);
+
+  useEffect(() => {
+    if (
+      !turnstileSiteKey ||
+      !turnstileScriptReady ||
+      !turnstileContainerRef.current ||
+      !window.turnstile ||
+      turnstileWidgetIdRef.current
+    ) {
+      return;
+    }
+
+    turnstileWidgetIdRef.current = window.turnstile.render(
+      turnstileContainerRef.current,
+      {
+        sitekey: turnstileSiteKey,
+        callback: (token: string) => setTurnstileToken(token),
+        'expired-callback': () => setTurnstileToken(''),
+        'error-callback': () => setTurnstileToken(''),
+      }
+    );
+  }, [turnstileSiteKey, turnstileScriptReady]);
+
+  async function handleRegisterSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setFieldErrors({});
+    setFormError('');
+    setSuccessMessage('');
+
+    const normalizedPhone = normalizeIndianPhone(phone);
+    setPhone(normalizedPhone);
+
+    setSubmitting(true);
+    try {
+      const res = await fetch('/api/donors/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fullName,
+          campusName,
+          bloodGroup,
+          className,
+          division,
+          year,
+          semester,
+          phone: normalizedPhone,
+          lastDonationDate: neverDonated ? null : lastDonationDate || null,
+          isAvailable,
+          consentAccepted,
+          eligibilityConfirmed,
+          website,
+          turnstileToken,
+        }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        if (data.fieldErrors) {
+          setFieldErrors(data.fieldErrors);
+        }
+        setFormError(data.error || 'Could not complete registration.');
+        if (turnstileWidgetIdRef.current && window.turnstile) {
+          window.turnstile.reset(turnstileWidgetIdRef.current);
+          setTurnstileToken('');
+        }
+        return;
+      }
+
+      const authRecord: StoredDonorAuth = {
+        donorId: data.donorId,
+        editKey: data.editKey,
+        isAvailable,
+        lastDonationDate: neverDonated ? null : lastDonationDate || null,
+      };
+
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(authRecord));
+      setSavedAuth(authRecord);
+      setSelfAvailable(authRecord.isAvailable);
+      setSelfLastDonation(authRecord.lastDonationDate || '');
+      setSuccessMessage(
+        'Registration complete. Your donor key is saved on this device so you can update your availability later.'
+      );
+    } catch {
+      setFormError('Network error. Please check your connection and try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleSelfUpdate(e: React.FormEvent) {
+    e.preventDefault();
+    if (!savedAuth) return;
+
+    setSelfSaving(true);
+    setSelfMessage('');
+    setSelfError('');
+
+    try {
+      const res = await fetch('/api/donors/self', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          donorId: savedAuth.donorId,
+          editKey: savedAuth.editKey,
+          isAvailable: selfAvailable,
+          lastDonationDate: selfLastDonation || null,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        setSelfError(data.error || 'Could not update your status.');
+        return;
+      }
+
+      const updated: StoredDonorAuth = {
+        ...savedAuth,
+        isAvailable: selfAvailable,
+        lastDonationDate: selfLastDonation || null,
+      };
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+      setSavedAuth(updated);
+      setSelfMessage('Your availability and last donation date were updated.');
+    } catch {
+      setSelfError('Network error. Please try again.');
+    } finally {
+      setSelfSaving(false);
+    }
+  }
+
+  async function handleStopNotifications() {
+    if (!savedAuth) return;
+    const confirmed = window.confirm(
+      'Stop blood donation notifications on this device?'
+    );
+    if (!confirmed) return;
+
+    setSelfSaving(true);
+    setSelfMessage('');
+    setSelfError('');
+
+    try {
+      const res = await fetch('/api/donors/self', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          donorId: savedAuth.donorId,
+          editKey: savedAuth.editKey,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setSelfError(data.error || 'Could not stop notifications.');
+        return;
+      }
+      setSelfMessage('Notifications have been disabled for your record.');
+    } catch {
+      setSelfError('Network error. Please try again.');
+    } finally {
+      setSelfSaving(false);
+    }
+  }
+
+  const inputClass =
+    'mt-1 block w-full min-h-[44px] rounded-[4px] border border-gray-300 bg-white px-3 py-2 text-sm text-[#1F2937]';
+
+  return (
+    <div className="space-y-6">
+      {turnstileSiteKey ? (
+        <Script
+          src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
+          strategy="afterInteractive"
+          onLoad={() => setTurnstileScriptReady(true)}
+        />
+      ) : null}
+
+      {savedAuth ? (
+        <section
+          aria-labelledby="self-manage-heading"
+          className="rounded-[4px] border border-gray-300 bg-white p-4"
+        >
+          <h2
+            id="self-manage-heading"
+            className="text-base font-bold text-[#1F2937]"
+          >
+            Your registration on this device
+          </h2>
+          <p className="mt-1 text-sm text-gray-700">
+            You are already registered on this device. Update your availability
+            or last donation date below.
+          </p>
+
+          {successMessage ? (
+            <p
+              role="status"
+              className="mt-3 rounded-[4px] border border-gray-400 bg-gray-50 p-3 text-sm text-[#1F2937]"
+            >
+              {successMessage}
+            </p>
+          ) : null}
+
+          {selfMessage ? (
+            <p
+              role="status"
+              className="mt-3 rounded-[4px] border border-gray-400 bg-gray-50 p-3 text-sm text-[#1F2937]"
+            >
+              {selfMessage}
+            </p>
+          ) : null}
+
+          {selfError ? (
+            <p
+              role="alert"
+              className="mt-3 rounded-[4px] border border-[#B3261E] bg-white p-3 text-sm text-[#B3261E]"
+            >
+              {selfError}
+            </p>
+          ) : null}
+
+          <form onSubmit={handleSelfUpdate} className="mt-4 space-y-4">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="self-last-donation"
+                  className="block text-sm font-medium text-[#1F2937]"
+                >
+                  Last donation date (optional)
+                </label>
+                <input
+                  id="self-last-donation"
+                  type="date"
+                  max={new Date().toISOString().split('T')[0]}
+                  value={selfLastDonation}
+                  onChange={(e) => setSelfLastDonation(e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+
+              <div className="flex items-end">
+                <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm text-[#1F2937]">
+                  <input
+                    type="checkbox"
+                    checked={selfAvailable}
+                    onChange={(e) => setSelfAvailable(e.target.checked)}
+                    className="h-5 w-5"
+                  />
+                  <span>Available to donate blood</span>
+                </label>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="submit"
+                disabled={selfSaving}
+                className="min-h-[44px] cursor-pointer rounded-[4px] bg-[#B3261E] px-4 py-2 text-sm font-medium text-white hover:bg-[#8F1D17] disabled:opacity-60"
+              >
+                {selfSaving ? 'Saving...' : 'Save status'}
+              </button>
+
+              <button
+                type="button"
+                disabled={selfSaving}
+                onClick={handleStopNotifications}
+                className="min-h-[44px] cursor-pointer rounded-[4px] border border-gray-400 bg-white px-4 py-2 text-sm font-medium text-[#1F2937] hover:bg-gray-100 disabled:opacity-60"
+              >
+                Stop notifications
+              </button>
+            </div>
+          </form>
+        </section>
+      ) : (
+        <form
+          onSubmit={handleRegisterSubmit}
+          noValidate
+          className="space-y-4 rounded-[4px] border border-gray-300 bg-white p-4"
+        >
+          <h2 className="text-base font-bold text-[#1F2937]">
+            Donor details
+          </h2>
+
+          {formError ? (
+            <p
+              role="alert"
+              className="rounded-[4px] border border-[#B3261E] bg-white p-3 text-sm text-[#B3261E]"
+            >
+              {formError}
+            </p>
+          ) : null}
+
+          {/* Hidden honeypot field */}
+          <div className="sr-only" aria-hidden="true">
+            <label htmlFor="website">Leave this field empty</label>
+            <input
+              id="website"
+              name="website"
+              type="text"
+              tabIndex={-1}
+              autoComplete="off"
+              value={website}
+              onChange={(e) => setWebsite(e.target.value)}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div>
+              <label
+                htmlFor="fullName"
+                className="block text-sm font-medium text-[#1F2937]"
+              >
+                Full name *
+              </label>
+              <input
+                id="fullName"
+                name="fullName"
+                type="text"
+                required
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                aria-invalid={Boolean(fieldErrors.fullName)}
+                className={inputClass}
+              />
+              {fieldErrors.fullName ? (
+                <p className="mt-1 text-xs text-[#B3261E]">
+                  {fieldErrors.fullName}
+                </p>
+              ) : null}
+            </div>
+
+            <div>
+              <label
+                htmlFor="phone"
+                className="block text-sm font-medium text-[#1F2937]"
+              >
+                Mobile number (10-digit Indian) *
+              </label>
+              <input
+                id="phone"
+                name="phone"
+                type="tel"
+                inputMode="tel"
+                required
+                placeholder="9876543210"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                onBlur={() => setPhone(normalizeIndianPhone(phone))}
+                aria-invalid={Boolean(fieldErrors.phone)}
+                className={inputClass}
+              />
+              {fieldErrors.phone ? (
+                <p className="mt-1 text-xs text-[#B3261E]">
+                  {fieldErrors.phone}
+                </p>
+              ) : (
+                <p className="mt-1 text-xs text-gray-600">
+                  Spaces, +91, or a leading 0 are removed automatically.
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label
+                htmlFor="campusName"
+                className="block text-sm font-medium text-[#1F2937]"
+              >
+                Campus *
+              </label>
+              <select
+                id="campusName"
+                name="campusName"
+                required
+                value={campusName}
+                onChange={(e) => setCampusName(e.target.value)}
+                aria-invalid={Boolean(fieldErrors.campusName)}
+                className={inputClass}
+              >
+                <option value="">Select campus</option>
+                {campuses.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+              {fieldErrors.campusName ? (
+                <p className="mt-1 text-xs text-[#B3261E]">
+                  {fieldErrors.campusName}
+                </p>
+              ) : null}
+            </div>
+
+            <div>
+              <label
+                htmlFor="bloodGroup"
+                className="block text-sm font-medium text-[#1F2937]"
+              >
+                Blood group *
+              </label>
+              <select
+                id="bloodGroup"
+                name="bloodGroup"
+                required
+                value={bloodGroup}
+                onChange={(e) => setBloodGroup(e.target.value)}
+                aria-invalid={Boolean(fieldErrors.bloodGroup)}
+                className={inputClass}
+              >
+                <option value="">Select blood group</option>
+                {BLOOD_GROUPS.map((bg) => (
+                  <option key={bg} value={bg}>
+                    {bg}
+                  </option>
+                ))}
+              </select>
+              {fieldErrors.bloodGroup ? (
+                <p className="mt-1 text-xs text-[#B3261E]">
+                  {fieldErrors.bloodGroup}
+                </p>
+              ) : null}
+            </div>
+
+            <div>
+              <label
+                htmlFor="className"
+                className="block text-sm font-medium text-[#1F2937]"
+              >
+                Class / Department *
+              </label>
+              <select
+                id="className"
+                name="className"
+                required
+                value={className}
+                onChange={(e) => setClassName(e.target.value)}
+                aria-invalid={Boolean(fieldErrors.className)}
+                className={inputClass}
+              >
+                <option value="">Select class</option>
+                {CLASS_OPTIONS.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </select>
+              {fieldErrors.className ? (
+                <p className="mt-1 text-xs text-[#B3261E]">
+                  {fieldErrors.className}
+                </p>
+              ) : null}
+            </div>
+
+            <div>
+              <label
+                htmlFor="division"
+                className="block text-sm font-medium text-[#1F2937]"
+              >
+                Division *
+              </label>
+              <select
+                id="division"
+                name="division"
+                required
+                value={division}
+                onChange={(e) => setDivision(e.target.value)}
+                aria-invalid={Boolean(fieldErrors.division)}
+                className={inputClass}
+              >
+                <option value="">Select division</option>
+                {DIVISION_OPTIONS.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </select>
+              {fieldErrors.division ? (
+                <p className="mt-1 text-xs text-[#B3261E]">
+                  {fieldErrors.division}
+                </p>
+              ) : null}
+            </div>
+
+            <div>
+              <label
+                htmlFor="year"
+                className="block text-sm font-medium text-[#1F2937]"
+              >
+                Year *
+              </label>
+              <select
+                id="year"
+                name="year"
+                required
+                value={year}
+                onChange={(e) => setYear(e.target.value)}
+                aria-invalid={Boolean(fieldErrors.year)}
+                className={inputClass}
+              >
+                <option value="">Select year</option>
+                {YEAR_OPTIONS.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </select>
+              {fieldErrors.year ? (
+                <p className="mt-1 text-xs text-[#B3261E]">
+                  {fieldErrors.year}
+                </p>
+              ) : null}
+            </div>
+
+            <div>
+              <label
+                htmlFor="semester"
+                className="block text-sm font-medium text-[#1F2937]"
+              >
+                Semester *
+              </label>
+              <select
+                id="semester"
+                name="semester"
+                required
+                value={semester}
+                onChange={(e) => setSemester(e.target.value)}
+                aria-invalid={Boolean(fieldErrors.semester)}
+                className={inputClass}
+              >
+                <option value="">Select semester</option>
+                {SEMESTER_OPTIONS.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </select>
+              {fieldErrors.semester ? (
+                <p className="mt-1 text-xs text-[#B3261E]">
+                  {fieldErrors.semester}
+                </p>
+              ) : null}
+            </div>
+
+            <div>
+              <label
+                htmlFor="lastDonationDate"
+                className="block text-sm font-medium text-[#1F2937]"
+              >
+                Last donation date (optional)
+              </label>
+              <input
+                id="lastDonationDate"
+                name="lastDonationDate"
+                type="date"
+                max={new Date().toISOString().split('T')[0]}
+                disabled={neverDonated}
+                value={neverDonated ? '' : lastDonationDate}
+                onChange={(e) => setLastDonationDate(e.target.value)}
+                aria-invalid={Boolean(fieldErrors.lastDonationDate)}
+                className={`${inputClass} disabled:bg-gray-100 disabled:text-gray-500`}
+              />
+              <label className="mt-2 flex min-h-[44px] cursor-pointer items-center gap-2 text-sm text-[#1F2937]">
+                <input
+                  type="checkbox"
+                  checked={neverDonated}
+                  onChange={(e) => {
+                    setNeverDonated(e.target.checked);
+                    if (e.target.checked) setLastDonationDate('');
+                  }}
+                  className="h-5 w-5"
+                />
+                <span>Never donated before</span>
+              </label>
+              {fieldErrors.lastDonationDate ? (
+                <p className="mt-1 text-xs text-[#B3261E]">
+                  {fieldErrors.lastDonationDate}
+                </p>
+              ) : null}
+            </div>
+
+            <div className="flex items-start pt-2 md:pt-6">
+              <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm text-[#1F2937]">
+                <input
+                  type="checkbox"
+                  checked={isAvailable}
+                  onChange={(e) => setIsAvailable(e.target.checked)}
+                  className="h-5 w-5"
+                />
+                <span>Available to donate blood</span>
+              </label>
+            </div>
+          </div>
+
+          <div className="space-y-2 border-t border-gray-200 pt-4">
+            <div>
+              <label className="flex min-h-[44px] cursor-pointer items-start gap-2 text-sm text-[#1F2937]">
+                <input
+                  type="checkbox"
+                  required
+                  checked={consentAccepted}
+                  onChange={(e) => setConsentAccepted(e.target.checked)}
+                  className="mt-1 h-5 w-5 shrink-0"
+                />
+                <span>
+                  I agree to be contacted for blood donation requests. *
+                </span>
+              </label>
+              {fieldErrors.consentAccepted ? (
+                <p className="mt-1 text-xs text-[#B3261E]">
+                  {fieldErrors.consentAccepted}
+                </p>
+              ) : null}
+            </div>
+
+            <div>
+              <label className="flex min-h-[44px] cursor-pointer items-start gap-2 text-sm text-[#1F2937]">
+                <input
+                  type="checkbox"
+                  required
+                  checked={eligibilityConfirmed}
+                  onChange={(e) => setEligibilityConfirmed(e.target.checked)}
+                  className="mt-1 h-5 w-5 shrink-0"
+                />
+                <span>
+                  I am 18 or older and in good health to donate blood. *
+                </span>
+              </label>
+              {fieldErrors.eligibilityConfirmed ? (
+                <p className="mt-1 text-xs text-[#B3261E]">
+                  {fieldErrors.eligibilityConfirmed}
+                </p>
+              ) : null}
+            </div>
+          </div>
+
+          {turnstileSiteKey ? (
+            <div className="pt-2">
+              <div ref={turnstileContainerRef} />
+            </div>
+          ) : null}
+
+          <div className="pt-2">
+            <button
+              type="submit"
+              disabled={submitting}
+              className="min-h-[44px] w-full cursor-pointer rounded-[4px] bg-[#B3261E] px-5 py-2 text-sm font-medium text-white hover:bg-[#8F1D17] disabled:opacity-60 md:w-auto"
+            >
+              {submitting ? 'Registering...' : 'Register as donor'}
+            </button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
