@@ -141,7 +141,11 @@ export function BloodRequestForm({
       }
 
       if (mode === 'create') {
-        router.push('/admin/requests');
+        const eligible = data.alertSummary?.eligibleDonors ?? 0;
+        const sent = data.alertSummary?.sent ?? 0;
+        router.push(
+          `/admin/requests/${data.request.id}?created=1&eligible=${eligible}&sent=${sent}`
+        );
         router.refresh();
       } else {
         setSuccessMessage(

@@ -4,14 +4,20 @@ import { getAuthenticatedAdmin } from '@/lib/auth/require-admin';
 import { AdminNav } from '@/components/AdminNav';
 import { AdminSignOutButton } from '@/components/AdminSignOutButton';
 import { BloodRequestForm } from '@/components/BloodRequestForm';
+import {
+  AdminRequestResponses,
+  type ResponseRowWithDonor,
+} from '@/components/AdminRequestResponses';
 import type { BloodRequest } from '@/lib/types/database';
 
 export const dynamic = 'force-dynamic';
 
 export default async function EditBloodRequestPage(props: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ created?: string; eligible?: string; sent?: string }>;
 }) {
   const { id } = await props.params;
+  const search = await props.searchParams;
   const { supabase, user, profile } = await getAuthenticatedAdmin();
 
   if (!user) {
@@ -29,13 +35,18 @@ export default async function EditBloodRequestPage(props: {
     );
   }
 
-  const { data: requestRow, error } = await supabase
-    .from('blood_requests')
-    .select('*')
-    .eq('id', id)
-    .single();
+  const [requestRes, responsesRes] = await Promise.all([
+    supabase.from('blood_requests').select('*').eq('id', id).single(),
+    supabase
+      .from('request_responses')
+      .select(
+        'id, status, responded_at, donor_id, donors(full_name, blood_group, campus_name, class, division, phone, notifications_enabled)'
+      )
+      .eq('request_id', id)
+      .order('responded_at', { ascending: false, nullsFirst: false }),
+  ]);
 
-  if (error || !requestRow) {
+  if (requestRes.error || !requestRes.data) {
     return (
       <div className="space-y-4">
         <AdminNav coordinatorName={profile.full_name} />
@@ -56,23 +67,41 @@ export default async function EditBloodRequestPage(props: {
     );
   }
 
+  const req = requestRes.data as BloodRequest;
+  const initialResponses = (responsesRes.data || []) as unknown as ResponseRowWithDonor[];
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <AdminNav coordinatorName={profile.full_name} />
 
       <div>
         <h1 className="text-xl font-bold text-[#1F2937]">
-          Edit Blood Requirement
+          {req.blood_group} Requirement — {req.hospital_name}
         </h1>
         <p className="mt-1 text-sm text-gray-700">
-          Update fulfilled units, edit details, or close this requirement.
+          Track live donor responses, update fulfilled units, edit details, or
+          close this requirement.
         </p>
       </div>
 
-      <BloodRequestForm
-        mode="edit"
-        initialRequest={requestRow as BloodRequest}
+      {search.created === '1' ? (
+        <p
+          role="status"
+          className="rounded-[4px] border border-gray-400 bg-gray-50 p-3 text-sm text-[#1F2937]"
+        >
+          Requirement created. Found{' '}
+          <strong>{search.eligible || '0'}</strong> eligible matching donor(s)
+          and sent <strong>{search.sent || '0'}</strong> push notification(s).
+        </p>
+      ) : null}
+
+      <AdminRequestResponses
+        requestId={req.id}
+        isActive={req.status === 'active'}
+        initialResponses={initialResponses}
       />
+
+      <BloodRequestForm mode="edit" initialRequest={req} />
     </div>
   );
 }

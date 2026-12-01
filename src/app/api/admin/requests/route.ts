@@ -1,9 +1,11 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { getAuthenticatedAdmin } from '@/lib/auth/require-admin';
+import { dispatchAlertsForRequest } from '@/lib/push/dispatch-request-alerts';
 import {
   validateBloodRequest,
   type BloodRequestInput,
 } from '@/lib/requests/validation';
+import type { BloodRequest } from '@/lib/types/database';
 
 /**
  * POST /api/admin/requests
@@ -80,5 +82,10 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  return NextResponse.json({ request: data }, { status: 201 });
+  const alertSummary = await dispatchAlertsForRequest(data as BloodRequest);
+
+  return NextResponse.json(
+    { request: data, alertSummary },
+    { status: 201 }
+  );
 }

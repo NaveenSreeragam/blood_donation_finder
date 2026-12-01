@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import Script from 'next/script';
 import {
   BLOOD_GROUPS,
@@ -15,6 +16,8 @@ import {
   normalizeIndianPhone,
   type DonorValidationErrors,
 } from '@/lib/donor-registration/validation';
+import { formatUrgencyLabel } from '@/lib/requests/validation';
+import type { RequestUrgency } from '@/lib/types/database';
 import {
   requestPushTokenFromBrowser,
   subscribeForegroundPush,
@@ -127,17 +130,49 @@ export function DonorRegistrationForm() {
   const [foregroundAlert, setForegroundAlert] = useState<{
     title: string;
     body: string;
+    url?: string;
   } | null>(null);
+
+  // Active requirements shown on Donor Dashboard (Phase 4)
+  const [activeRequests, setActiveRequests] = useState<
+    Array<{
+      id: string;
+      blood_group: string;
+      units_needed: number;
+      units_fulfilled: number;
+      hospital_name: string;
+      location: string;
+      urgency: RequestUrgency;
+      expires_at: string;
+    }>
+  >([]);
+  const [loadingRequests, setLoadingRequests] = useState(false);
 
   useEffect(() => {
     let unsubscribe = () => {};
     subscribeForegroundPush((msg) => {
-      setForegroundAlert({ title: msg.title, body: msg.body });
+      setForegroundAlert({ title: msg.title, body: msg.body, url: msg.url });
     }).then((unsub) => {
       unsubscribe = unsub;
     });
     return () => unsubscribe();
   }, []);
+
+  useEffect(() => {
+    if (!savedAuth) return;
+    setLoadingRequests(true);
+    fetch('/api/requests/active', { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((data) => {
+        if (Array.isArray(data.requests)) {
+          setActiveRequests(data.requests);
+        }
+      })
+      .catch(() => {
+        // Ignore transient network error
+      })
+      .finally(() => setLoadingRequests(false));
+  }, [savedAuth]);
 
   useEffect(() => {
     try {
@@ -440,6 +475,70 @@ export function DonorRegistrationForm() {
             </div>
           </div>
 
+          {/* Active blood requirements list */}
+          <section
+            aria-labelledby="donor-active-requests-heading"
+            className="space-y-3 rounded-[4px] border border-gray-300 bg-white p-4"
+          >
+            <h2
+              id="donor-active-requests-heading"
+              className="text-base font-bold text-[#1F2937]"
+            >
+              Active blood requirements ({activeRequests.length})
+            </h2>
+
+            {loadingRequests ? (
+              <p className="text-sm text-gray-600">
+                Loading active requirements...
+              </p>
+            ) : activeRequests.length === 0 ? (
+              <p className="text-sm text-gray-700">
+                No active blood requirements right now.
+              </p>
+            ) : (
+              <ul className="divide-y divide-gray-200 border-t border-gray-200">
+                {activeRequests.map((req) => {
+                  const remaining = Math.max(
+                    0,
+                    req.units_needed - req.units_fulfilled
+                  );
+                  return (
+                    <li
+                      key={req.id}
+                      className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm"
+                    >
+                      <div>
+                        <p className="font-bold text-[#1F2937]">
+                          {req.blood_group} — {remaining} unit
+                          {remaining === 1 ? '' : 's'} needed{' '}
+                          <span
+                            className={
+                              req.urgency === 'critical'
+                                ? 'text-[#B3261E]'
+                                : 'font-normal text-gray-700'
+                            }
+                          >
+                            ({formatUrgencyLabel(req.urgency)})
+                          </span>
+                        </p>
+                        <p className="text-xs text-gray-600">
+                          {req.hospital_name}, {req.location}
+                        </p>
+                      </div>
+
+                      <Link
+                        href={`/requests/${req.id}`}
+                        className="inline-flex min-h-[44px] items-center rounded-[4px] bg-[#B3261E] px-3 py-2 text-xs font-medium text-white no-underline hover:bg-[#8F1D17]"
+                      >
+                        View &amp; respond
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+
           <section
             aria-labelledby="self-manage-heading"
             className="rounded-[4px] border border-gray-300 bg-white p-4"
@@ -487,6 +586,14 @@ export function DonorRegistrationForm() {
                 {foregroundAlert.title}
               </p>
               <p className="mt-1">{foregroundAlert.body}</p>
+              {foregroundAlert.url && foregroundAlert.url !== '/register' ? (
+                <Link
+                  href={foregroundAlert.url}
+                  className="mt-2 inline-flex min-h-[44px] items-center rounded-[4px] bg-[#B3261E] px-3 py-2 text-xs font-medium text-white no-underline hover:bg-[#8F1D17]"
+                >
+                  Open requirement &amp; respond
+                </Link>
+              ) : null}
             </div>
           ) : null}
 
