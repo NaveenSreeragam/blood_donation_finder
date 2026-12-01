@@ -5,6 +5,7 @@ import Script from 'next/script';
 import {
   BLOOD_GROUPS,
   CLASS_OPTIONS,
+  COLLEGE_CONFIG,
   DIVISION_OPTIONS,
   SEMESTER_OPTIONS,
   YEAR_OPTIONS,
@@ -24,9 +25,42 @@ const STORAGE_KEY = 'campusblood_donor_auth';
 interface StoredDonorAuth {
   donorId: string;
   editKey: string;
+  fullName?: string;
+  bloodGroup?: string;
+  campusName?: string;
   isAvailable: boolean;
   lastDonationDate: string | null;
   pushEnabled?: boolean;
+}
+
+function getEligibilityInfo(
+  lastDonationDate: string | null,
+  eligibilityDays: number
+): { eligible: boolean; label: string } {
+  if (!lastDonationDate) {
+    return { eligible: true, label: 'Eligible to donate' };
+  }
+  const last = new Date(`${lastDonationDate}T00:00:00Z`);
+  if (Number.isNaN(last.getTime())) {
+    return { eligible: true, label: 'Eligible to donate' };
+  }
+  const nextDate = new Date(last);
+  nextDate.setUTCDate(nextDate.getUTCDate() + eligibilityDays);
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+
+  if (nextDate <= today) {
+    return { eligible: true, label: 'Eligible to donate' };
+  }
+
+  return {
+    eligible: false,
+    label: `Eligible after ${nextDate.toLocaleDateString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    })}`,
+  };
 }
 
 declare global {
@@ -192,16 +226,20 @@ export function DonorRegistrationForm() {
       const authRecord: StoredDonorAuth = {
         donorId: data.donorId,
         editKey: data.editKey,
+        fullName: fullName.trim(),
+        bloodGroup,
+        campusName,
         isAvailable,
         lastDonationDate: neverDonated ? null : lastDonationDate || null,
       };
 
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(authRecord));
+      window.dispatchEvent(new Event('campusblood-auth-changed'));
       setSavedAuth(authRecord);
       setSelfAvailable(authRecord.isAvailable);
       setSelfLastDonation(authRecord.lastDonationDate || '');
       setSuccessMessage(
-        'Registration complete. Your donor key is saved on this device so you can update your availability later.'
+        'Registration complete. Your donor dashboard is now active on this device.'
       );
     } catch {
       setFormError('Network error. Please check your connection and try again.');
@@ -342,9 +380,16 @@ export function DonorRegistrationForm() {
   const inputClass =
     'mt-1 block w-full min-h-[44px] rounded-[4px] border border-gray-300 bg-white px-3 py-2 text-sm text-[#1F2937]';
 
+  const eligibilityInfo = savedAuth
+    ? getEligibilityInfo(
+        savedAuth.lastDonationDate,
+        COLLEGE_CONFIG.eligibilityDays
+      )
+    : null;
+
   return (
     <div className="space-y-6">
-      {turnstileSiteKey ? (
+      {turnstileSiteKey && !savedAuth ? (
         <Script
           src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
           strategy="afterInteractive"
@@ -353,20 +398,58 @@ export function DonorRegistrationForm() {
       ) : null}
 
       {savedAuth ? (
-        <section
-          aria-labelledby="self-manage-heading"
-          className="rounded-[4px] border border-gray-300 bg-white p-4"
-        >
-          <h2
-            id="self-manage-heading"
-            className="text-base font-bold text-[#1F2937]"
+        <div className="space-y-4">
+          <div>
+            <h1 className="text-xl font-bold text-[#1F2937]">
+              Donor Dashboard
+            </h1>
+            <p className="mt-1 text-sm text-gray-700">
+              {savedAuth.fullName
+                ? `Registered as ${savedAuth.fullName}`
+                : 'You are registered as a blood donor on this device.'}
+            </p>
+          </div>
+
+          {/* Plain summary of donor status */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="rounded-[4px] border border-gray-300 bg-white p-4 text-sm">
+              <p className="text-xs font-medium text-gray-600">Donor profile</p>
+              <p className="mt-1 font-bold text-[#1F2937]">
+                {savedAuth.bloodGroup
+                  ? `Blood group: ${savedAuth.bloodGroup}`
+                  : 'Registered donor'}
+              </p>
+              {savedAuth.campusName ? (
+                <p className="mt-1 text-xs text-gray-600">
+                  Campus: {savedAuth.campusName}
+                </p>
+              ) : null}
+            </div>
+
+            <div className="rounded-[4px] border border-gray-300 bg-white p-4 text-sm">
+              <p className="text-xs font-medium text-gray-600">
+                Donation status
+              </p>
+              <p className="mt-1 font-bold text-[#1F2937]">
+                {savedAuth.isAvailable ? 'Available' : 'Unavailable'}
+              </p>
+              <p className="mt-1 text-xs text-gray-600">
+                {eligibilityInfo?.label} · Alerts:{' '}
+                {savedAuth.pushEnabled ? 'Enabled' : 'Not enabled'}
+              </p>
+            </div>
+          </div>
+
+          <section
+            aria-labelledby="self-manage-heading"
+            className="rounded-[4px] border border-gray-300 bg-white p-4"
           >
-            Your registration on this device
-          </h2>
-          <p className="mt-1 text-sm text-gray-700">
-            You are already registered on this device. Update your availability
-            or last donation date below.
-          </p>
+            <h2
+              id="self-manage-heading"
+              className="text-base font-bold text-[#1F2937]"
+            >
+              Alerts &amp; availability
+            </h2>
 
           {successMessage ? (
             <p
@@ -510,7 +593,19 @@ export function DonorRegistrationForm() {
             </div>
           </form>
         </section>
+        </div>
       ) : (
+        <div className="space-y-4">
+          <div>
+            <h1 className="text-xl font-bold text-[#1F2937]">
+              Blood Donor Registration
+            </h1>
+            <p className="mt-1 text-sm text-gray-700">
+              Register with the NSS unit blood donor list. Your phone number is
+              visible only to NSS coordinators and is never shown publicly.
+            </p>
+          </div>
+
         <form
           onSubmit={handleRegisterSubmit}
           noValidate
@@ -887,6 +982,7 @@ export function DonorRegistrationForm() {
             </button>
           </div>
         </form>
+        </div>
       )}
     </div>
   );

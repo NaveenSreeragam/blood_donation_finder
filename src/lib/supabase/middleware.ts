@@ -45,9 +45,9 @@ export async function updateSession(request: NextRequest) {
   }
 
   if (isLoginRoute && user) {
-    const donorsUrl = request.nextUrl.clone();
-    donorsUrl.pathname = '/admin/donors';
-    return NextResponse.redirect(donorsUrl);
+    const dashboardUrl = request.nextUrl.clone();
+    dashboardUrl.pathname = '/admin/dashboard';
+    return NextResponse.redirect(dashboardUrl);
   }
 
   return supabaseResponse;

@@ -28,7 +28,7 @@ export default function AdminLoginPage() {
         return;
       }
 
-      router.push('/admin/donors');
+      router.push('/admin/dashboard');
       router.refresh();
     } catch {
       setError('Could not sign in. Please try again.');
