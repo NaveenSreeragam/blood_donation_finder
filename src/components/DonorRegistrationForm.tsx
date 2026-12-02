@@ -10,7 +10,6 @@ import {
   DIVISION_OPTIONS,
   SEMESTER_OPTIONS,
   YEAR_OPTIONS,
-  getCampusNames,
 } from '@/config/college';
 import {
   normalizeIndianPhone,
@@ -84,12 +83,19 @@ declare global {
 }
 
 export function DonorRegistrationForm() {
-  const campuses = getCampusNames();
   const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '';
+
+  // Organizations (143 Kerala colleges) loaded from public.organizations
+  const [organizations, setOrganizations] = useState<
+    Array<{ id: string; name: string; location: string; category: string }>
+  >([]);
+  const [loadingOrgs, setLoadingOrgs] = useState(true);
+  const [campusSearch, setCampusSearch] = useState('');
 
   // Form fields
   const [fullName, setFullName] = useState('');
-  const [campusName, setCampusName] = useState(campuses[0] || '');
+  const [organizationId, setOrganizationId] = useState('');
+  const [campusName, setCampusName] = useState('');
   const [bloodGroup, setBloodGroup] = useState('');
   const [className, setClassName] = useState('');
   const [division, setDivision] = useState('');
@@ -147,6 +153,21 @@ export function DonorRegistrationForm() {
     }>
   >([]);
   const [loadingRequests, setLoadingRequests] = useState(false);
+
+  useEffect(() => {
+    setLoadingOrgs(true);
+    fetch('/api/organizations', { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((data) => {
+        if (Array.isArray(data.organizations)) {
+          setOrganizations(data.organizations);
+        }
+      })
+      .catch(() => {
+        // Keep empty list; user will see fallback message
+      })
+      .finally(() => setLoadingOrgs(false));
+  }, []);
 
   useEffect(() => {
     let unsubscribe = () => {};
@@ -228,6 +249,7 @@ export function DonorRegistrationForm() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           fullName,
+          organizationId,
           campusName,
           bloodGroup,
           className,
@@ -456,7 +478,7 @@ export function DonorRegistrationForm() {
               </p>
               {savedAuth.campusName ? (
                 <p className="mt-1 text-xs text-gray-600">
-                  Campus: {savedAuth.campusName}
+                  Campus name: {savedAuth.campusName}
                 </p>
               ) : null}
             </div>
@@ -801,28 +823,67 @@ export function DonorRegistrationForm() {
               )}
             </div>
 
-            <div>
+            <div className="md:col-span-2">
               <label
-                htmlFor="campusName"
+                htmlFor="campusSearch"
                 className="block text-sm font-medium text-[#1F2937]"
               >
-                Campus *
+                Campus name *
               </label>
+              <input
+                id="campusSearch"
+                type="search"
+                placeholder="Type to filter campus name or district (e.g. CET, Thrissur, FISAT)..."
+                value={campusSearch}
+                onChange={(e) => setCampusSearch(e.target.value)}
+                className={inputClass}
+              />
               <select
                 id="campusName"
                 name="campusName"
+                aria-label="Select campus name"
                 required
-                value={campusName}
-                onChange={(e) => setCampusName(e.target.value)}
+                disabled={loadingOrgs}
+                value={organizationId}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  setOrganizationId(nextId);
+                  const found = organizations.find((o) => o.id === nextId);
+                  setCampusName(
+                    found
+                      ? found.location
+                        ? `${found.name} (${found.location})`
+                        : found.name
+                      : ''
+                  );
+                }}
                 aria-invalid={Boolean(fieldErrors.campusName)}
                 className={inputClass}
               >
-                <option value="">Select campus</option>
-                {campuses.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
+                <option value="">
+                  {loadingOrgs
+                    ? 'Loading campuses...'
+                    : 'Select campus name'}
+                </option>
+                {organizations
+                  .filter((o) => {
+                    const q = campusSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      o.name.toLowerCase().includes(q) ||
+                      o.location.toLowerCase().includes(q)
+                    );
+                  })
+                  .map((o) => {
+                    const label = o.location
+                      ? `${o.name} (${o.location})`
+                      : o.name;
+                    return (
+                      <option key={o.id} value={o.id}>
+                        {label}
+                      </option>
+                    );
+                  })}
               </select>
               {fieldErrors.campusName ? (
                 <p className="mt-1 text-xs text-[#B3261E]">

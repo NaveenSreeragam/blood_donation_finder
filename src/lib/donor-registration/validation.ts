@@ -13,6 +13,7 @@ import {
 
 export interface DonorRegistrationInput {
   fullName: string;
+  organizationId: string;
   campusName: string;
   bloodGroup: string;
   className: string;
@@ -32,6 +33,7 @@ export interface DonorRegistrationInput {
 
 export interface ValidatedDonorRegistration {
   fullName: string;
+  organizationId: string;
   campusName: string;
   bloodGroup: BloodGroup;
   className: ClassOption;
@@ -69,10 +71,11 @@ export function normalizeIndianPhone(raw: string): string {
 
 const INDIAN_MOBILE_REGEX = /^[6-9][0-9]{9}$/;
 const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function validateDonorRegistration(
-  input: DonorRegistrationInput,
-  allowedCampuses: string[]
+  input: DonorRegistrationInput
 ):
   | { ok: true; data: ValidatedDonorRegistration }
   | { ok: false; errors: DonorValidationErrors } {
@@ -83,9 +86,10 @@ export function validateDonorRegistration(
     errors.fullName = 'Enter your full name (2 to 120 characters).';
   }
 
+  const organizationId = (input.organizationId || '').trim();
   const campusName = (input.campusName || '').trim();
-  if (!campusName || !allowedCampuses.includes(campusName)) {
-    errors.campusName = 'Select a valid campus.';
+  if (!UUID_REGEX.test(organizationId)) {
+    errors.campusName = 'Select your campus name from the list.';
   }
 
   if (!BLOOD_GROUPS.includes(input.bloodGroup as BloodGroup)) {
@@ -150,6 +154,7 @@ export function validateDonorRegistration(
     ok: true,
     data: {
       fullName,
+      organizationId,
       campusName,
       bloodGroup: input.bloodGroup as BloodGroup,
       className: input.className as ClassOption,

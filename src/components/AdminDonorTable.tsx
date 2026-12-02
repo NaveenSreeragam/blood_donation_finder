@@ -275,7 +275,7 @@ export function AdminDonorTable({
                   Phone
                 </th>
                 <th className="px-3 py-2 font-semibold text-[#1F2937]">
-                  Campus / Class
+                  Campus name / Class
                 </th>
                 <th className="px-3 py-2 font-semibold text-[#1F2937]">
                   Last donation

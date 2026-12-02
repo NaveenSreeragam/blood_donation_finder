@@ -44,12 +44,18 @@ export function Header() {
           <p className="text-xs text-gray-600">{COLLEGE_CONFIG.collegeName}</p>
         </div>
 
-        <nav aria-label="Main navigation" className="flex items-center gap-4">
+        <nav aria-label="Main navigation" className="flex flex-wrap items-center gap-3">
           <Link
             href="/register"
             className="inline-flex min-h-[44px] items-center px-2 text-sm font-medium text-[#1F2937] underline-offset-4 hover:underline"
           >
             {isRegisteredDonor ? 'My dashboard' : 'Donor registration'}
+          </Link>
+          <Link
+            href="/requests"
+            className="inline-flex min-h-[44px] items-center px-2 text-sm font-medium text-[#1F2937] underline-offset-4 hover:underline"
+          >
+            Active requirements
           </Link>
           <Link
             href="/admin/dashboard"

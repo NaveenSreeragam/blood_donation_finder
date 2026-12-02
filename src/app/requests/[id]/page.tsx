@@ -45,10 +45,10 @@ export default async function BloodRequestDetailPage(props: {
           Thank you for checking.
         </p>
         <Link
-          href="/register"
+          href="/requests"
           className="inline-flex min-h-[44px] items-center rounded-[4px] border border-gray-400 bg-white px-4 py-2 text-sm font-medium text-[#1F2937] no-underline hover:bg-gray-100"
         >
-          Back to dashboard
+          Back to active requirements
         </Link>
       </div>
     );
@@ -59,6 +59,15 @@ export default async function BloodRequestDetailPage(props: {
 
   return (
     <div className="space-y-4">
+      <div>
+        <Link
+          href="/requests"
+          className="inline-flex min-h-[44px] items-center text-sm font-medium text-[#1F2937] underline"
+        >
+          Back to active requirements
+        </Link>
+      </div>
+
       <div className="rounded-[4px] border border-gray-300 bg-white p-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 pb-3">
           <h1 className="text-xl font-bold text-[#1F2937]">

@@ -1,5 +1,4 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { COLLEGE_CONFIG, getCampusNames } from '@/config/college';
 import { createSupabaseServiceClient } from '@/lib/supabase/admin';
 import {
   generateEditKey,
@@ -66,7 +65,7 @@ export async function POST(request: NextRequest) {
   }
 
   // 4. Validate and normalise donor fields (isolated layer for future phone OTP)
-  const validation = validateDonorRegistration(body, getCampusNames());
+  const validation = validateDonorRegistration(body);
   if (!validation.ok) {
     return NextResponse.json(
       {
@@ -78,15 +77,39 @@ export async function POST(request: NextRequest) {
   }
 
   const data = validation.data;
+  const supabase = createSupabaseServiceClient();
+
+  // 5. Verify selected campus exists in public.organizations
+  const { data: org, error: orgError } = await supabase
+    .from('organizations')
+    .select('id, name, location')
+    .eq('id', data.organizationId)
+    .single();
+
+  if (orgError || !org) {
+    return NextResponse.json(
+      {
+        error: 'Please select a valid campus name from the list.',
+        fieldErrors: {
+          campusName: 'Selected campus name was not found.',
+        },
+      },
+      { status: 400 }
+    );
+  }
+
+  const canonicalCampusName = org.location
+    ? `${org.name} (${org.location})`
+    : org.name;
+
   const rawEditKey = generateEditKey();
   const editKeyHash = hashEditKey(rawEditKey);
 
-  // 5. Insert via service_role-only RPC
-  const supabase = createSupabaseServiceClient();
+  // 6. Insert via service_role-only RPC
   const { data: donorId, error } = await supabase.rpc('register_donor', {
-    p_organization_id: COLLEGE_CONFIG.organizationId,
+    p_organization_id: org.id,
     p_full_name: data.fullName,
-    p_campus_name: data.campusName,
+    p_campus_name: canonicalCampusName,
     p_blood_group: data.bloodGroup,
     p_class: data.className,
     p_division: data.division,
