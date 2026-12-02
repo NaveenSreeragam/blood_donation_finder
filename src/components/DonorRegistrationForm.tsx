@@ -205,6 +205,36 @@ export function DonorRegistrationForm() {
           setSavedAuth(parsed);
           setSelfAvailable(parsed.isAvailable);
           setSelfLastDonation(parsed.lastDonationDate || '');
+
+          // Sync live status from Supabase so dashboard never shows stale localStorage data
+          fetch('/api/donors/self', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              donorId: parsed.donorId,
+              editKey: parsed.editKey,
+            }),
+          })
+            .then((res) => (res.ok ? res.json() : null))
+            .then((data) => {
+              if (!data?.donor) return;
+              const synced: StoredDonorAuth = {
+                ...parsed,
+                fullName: data.donor.full_name,
+                bloodGroup: data.donor.blood_group,
+                campusName: data.donor.campus_name,
+                isAvailable: Boolean(data.donor.is_available),
+                lastDonationDate: data.donor.last_donation_date || null,
+                pushEnabled: Boolean(data.donor.notifications_enabled),
+              };
+              window.localStorage.setItem(STORAGE_KEY, JSON.stringify(synced));
+              setSavedAuth(synced);
+              setSelfAvailable(synced.isAvailable);
+              setSelfLastDonation(synced.lastDonationDate || '');
+            })
+            .catch(() => {
+              // Keep cached localStorage view if offline
+            });
         }
       }
     } catch {

@@ -7,6 +7,49 @@ const UUID_REGEX =
 const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
+ * POST /api/donors/self
+ * Device-authenticated read of the donor's own live status from Supabase
+ * (verifies donorId + editKey hash; never returns phone or other donors).
+ */
+export async function POST(request: NextRequest) {
+  let body: { donorId?: string; editKey?: string };
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json(
+      { error: 'Invalid request body.' },
+      { status: 400 }
+    );
+  }
+
+  if (!body.donorId || !UUID_REGEX.test(body.donorId) || !body.editKey) {
+    return NextResponse.json(
+      { error: 'Missing device registration key.' },
+      { status: 400 }
+    );
+  }
+
+  const supabase = createSupabaseServiceClient();
+  const { data, error } = await supabase
+    .from('donors')
+    .select(
+      'id, full_name, blood_group, campus_name, is_available, last_donation_date, notifications_enabled, is_active'
+    )
+    .eq('id', body.donorId)
+    .eq('edit_key_hash', hashEditKey(body.editKey))
+    .single();
+
+  if (error || !data) {
+    return NextResponse.json(
+      { error: 'Device key is invalid or donor record not found.' },
+      { status: 403 }
+    );
+  }
+
+  return NextResponse.json({ donor: data });
+}
+
+/**
  * PATCH /api/donors/self
  * Allows a donor on the same device (presenting donorId + editKey) to update
  * availability and last donation date via service_role-only RPC.
