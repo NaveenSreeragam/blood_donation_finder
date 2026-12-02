@@ -12,6 +12,7 @@ const LINKS = [
   { href: '/admin/dashboard', label: 'Dashboard' },
   { href: '/admin/requests', label: 'Requirements' },
   { href: '/admin/donors', label: 'Donors' },
+  { href: '/admin/notifications', label: 'Notifications' },
 ];
 
 export function AdminNav({ coordinatorName }: AdminNavProps) {
