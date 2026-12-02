@@ -16,6 +16,10 @@ import {
   type DonorValidationErrors,
 } from '@/lib/donor-registration/validation';
 import { formatUrgencyLabel } from '@/lib/requests/validation';
+import {
+  CampusCombobox,
+  type CampusOption,
+} from '@/components/CampusCombobox';
 import type { RequestUrgency } from '@/lib/types/database';
 import {
   requestPushTokenFromBrowser,
@@ -86,11 +90,8 @@ export function DonorRegistrationForm() {
   const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '';
 
   // Organizations (143 Kerala colleges) loaded from public.organizations
-  const [organizations, setOrganizations] = useState<
-    Array<{ id: string; name: string; location: string; category: string }>
-  >([]);
+  const [organizations, setOrganizations] = useState<CampusOption[]>([]);
   const [loadingOrgs, setLoadingOrgs] = useState(true);
-  const [campusSearch, setCampusSearch] = useState('');
 
   // Form fields
   const [fullName, setFullName] = useState('');
@@ -823,74 +824,23 @@ export function DonorRegistrationForm() {
               )}
             </div>
 
-            <div className="md:col-span-2">
-              <label
-                htmlFor="campusSearch"
-                className="block text-sm font-medium text-[#1F2937]"
-              >
-                Campus name *
-              </label>
-              <input
-                id="campusSearch"
-                type="search"
-                placeholder="Type to filter campus name or district (e.g. CET, Thrissur, FISAT)..."
-                value={campusSearch}
-                onChange={(e) => setCampusSearch(e.target.value)}
-                className={inputClass}
-              />
-              <select
-                id="campusName"
-                name="campusName"
-                aria-label="Select campus name"
-                required
-                disabled={loadingOrgs}
-                value={organizationId}
-                onChange={(e) => {
-                  const nextId = e.target.value;
-                  setOrganizationId(nextId);
-                  const found = organizations.find((o) => o.id === nextId);
+            <CampusCombobox
+              options={organizations}
+              loading={loadingOrgs}
+              selectedId={organizationId}
+              onSelect={(opt) => {
+                if (!opt) {
+                  setOrganizationId('');
+                  setCampusName('');
+                } else {
+                  setOrganizationId(opt.id);
                   setCampusName(
-                    found
-                      ? found.location
-                        ? `${found.name} (${found.location})`
-                        : found.name
-                      : ''
+                    opt.location ? `${opt.name} (${opt.location})` : opt.name
                   );
-                }}
-                aria-invalid={Boolean(fieldErrors.campusName)}
-                className={inputClass}
-              >
-                <option value="">
-                  {loadingOrgs
-                    ? 'Loading campuses...'
-                    : 'Select campus name'}
-                </option>
-                {organizations
-                  .filter((o) => {
-                    const q = campusSearch.trim().toLowerCase();
-                    if (!q) return true;
-                    return (
-                      o.name.toLowerCase().includes(q) ||
-                      o.location.toLowerCase().includes(q)
-                    );
-                  })
-                  .map((o) => {
-                    const label = o.location
-                      ? `${o.name} (${o.location})`
-                      : o.name;
-                    return (
-                      <option key={o.id} value={o.id}>
-                        {label}
-                      </option>
-                    );
-                  })}
-              </select>
-              {fieldErrors.campusName ? (
-                <p className="mt-1 text-xs text-[#B3261E]">
-                  {fieldErrors.campusName}
-                </p>
-              ) : null}
-            </div>
+                }
+              }}
+              error={fieldErrors.campusName}
+            />
 
             <div>
               <label
