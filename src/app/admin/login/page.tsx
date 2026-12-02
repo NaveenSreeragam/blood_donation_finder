@@ -1,19 +1,72 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Script from 'next/script';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
+
+declare global {
+  interface Window {
+    turnstile?: {
+      render: (
+        container: HTMLElement,
+        options: {
+          sitekey: string;
+          callback: (token: string) => void;
+          'expired-callback': () => void;
+          'error-callback': () => void;
+        }
+      ) => string;
+      reset: (widgetId?: string) => void;
+    };
+  }
+}
 
 export default function AdminLoginPage() {
   const router = useRouter();
+  const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '';
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileReady, setTurnstileReady] = useState(false);
+  const turnstileContainerRef = useRef<HTMLDivElement | null>(null);
+  const turnstileWidgetIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (
+      !turnstileSiteKey ||
+      !turnstileReady ||
+      !turnstileContainerRef.current ||
+      !window.turnstile ||
+      turnstileWidgetIdRef.current
+    ) {
+      return;
+    }
+
+    turnstileWidgetIdRef.current = window.turnstile.render(
+      turnstileContainerRef.current,
+      {
+        sitekey: turnstileSiteKey,
+        callback: (token: string) => setTurnstileToken(token),
+        'expired-callback': () => setTurnstileToken(''),
+        'error-callback': () => setTurnstileToken(''),
+      }
+    );
+  }, [turnstileSiteKey, turnstileReady]);
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError('');
+
+    if (turnstileSiteKey && !turnstileToken) {
+      setError('Please complete the verification check before signing in.');
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -21,10 +74,15 @@ export default function AdminLoginPage() {
       const { error: signInError } = await supabase.auth.signInWithPassword({
         email: email.trim(),
         password,
+        options: turnstileSiteKey ? { captchaToken: turnstileToken } : undefined,
       });
 
       if (signInError) {
         setError('Invalid email or password.');
+        if (turnstileWidgetIdRef.current && window.turnstile) {
+          window.turnstile.reset(turnstileWidgetIdRef.current);
+          setTurnstileToken('');
+        }
         return;
       }
 
@@ -39,6 +97,14 @@ export default function AdminLoginPage() {
 
   return (
     <div className="mx-auto max-w-md space-y-4">
+      {turnstileSiteKey ? (
+        <Script
+          src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
+          strategy="afterInteractive"
+          onLoad={() => setTurnstileReady(true)}
+        />
+      ) : null}
+
       <div>
         <h1 className="text-xl font-bold text-[#1F2937]">
           NSS Coordinator Login
@@ -97,6 +163,12 @@ export default function AdminLoginPage() {
             className="mt-1 block min-h-[44px] w-full rounded-[4px] border border-gray-300 bg-white px-3 py-2 text-sm text-[#1F2937]"
           />
         </div>
+
+        {turnstileSiteKey ? (
+          <div className="pt-1">
+            <div ref={turnstileContainerRef} />
+          </div>
+        ) : null}
 
         <button
           type="submit"

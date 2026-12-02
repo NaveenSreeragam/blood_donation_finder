@@ -57,12 +57,6 @@ export function Header() {
           >
             Active requirements
           </Link>
-          <Link
-            href="/admin/dashboard"
-            className="inline-flex min-h-[44px] items-center px-2 text-sm font-medium text-[#1F2937] underline-offset-4 hover:underline"
-          >
-            Coordinator
-          </Link>
         </nav>
       </div>
     </header>
