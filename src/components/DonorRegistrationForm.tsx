@@ -20,6 +20,7 @@ import {
   CampusCombobox,
   type CampusOption,
 } from '@/components/CampusCombobox';
+import { EligibilityCheck } from '@/components/EligibilityCheck';
 import type { RequestUrgency } from '@/lib/types/database';
 import {
   requestPushTokenFromBrowser,
@@ -88,6 +89,9 @@ declare global {
 
 export function DonorRegistrationForm() {
   const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '';
+
+  // Pre-registration eligibility check state
+  const [eligibilityPassed, setEligibilityPassed] = useState(false);
 
   // Organizations (143 Kerala colleges) loaded from public.organizations
   const [organizations, setOrganizations] = useState<CampusOption[]>([]);
@@ -245,6 +249,7 @@ export function DonorRegistrationForm() {
   useEffect(() => {
     if (
       !turnstileSiteKey ||
+      !eligibilityPassed ||
       !turnstileScriptReady ||
       !turnstileContainerRef.current ||
       !window.turnstile ||
@@ -262,7 +267,7 @@ export function DonorRegistrationForm() {
         'error-callback': () => setTurnstileToken(''),
       }
     );
-  }, [turnstileSiteKey, turnstileScriptReady]);
+  }, [turnstileSiteKey, eligibilityPassed, turnstileScriptReady]);
 
   async function handleRegisterSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -766,14 +771,28 @@ export function DonorRegistrationForm() {
             </p>
           </div>
 
+          {!eligibilityPassed ? (
+            <EligibilityCheck
+              onPass={({ neverDonated: never, lastDonationDate: lastDate }) => {
+                setNeverDonated(never);
+                setLastDonationDate(lastDate);
+                setEligibilityPassed(true);
+              }}
+            />
+          ) : (
         <form
           onSubmit={handleRegisterSubmit}
           noValidate
           className="space-y-4 rounded-[4px] border border-gray-300 bg-white p-4"
         >
-          <h2 className="text-base font-bold text-[#1F2937]">
-            Donor details
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-bold text-[#1F2937]">
+              Step 2: Donor details
+            </h2>
+            <span className="text-xs font-medium text-gray-600">
+              Eligibility check passed
+            </span>
+          </div>
 
           {formError ? (
             <p
@@ -1130,6 +1149,7 @@ export function DonorRegistrationForm() {
             </button>
           </div>
         </form>
+          )}
         </div>
       )}
     </div>
