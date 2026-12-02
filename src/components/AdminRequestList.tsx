@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   formatStatusLabel,
@@ -25,6 +25,10 @@ function formatDateTime(iso: string): string {
 
 export function AdminRequestList({ initialRequests }: AdminRequestListProps) {
   const [requests, setRequests] = useState<BloodRequest[]>(initialRequests);
+
+  useEffect(() => {
+    setRequests(initialRequests);
+  }, [initialRequests]);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [statusBanner, setStatusBanner] = useState('');

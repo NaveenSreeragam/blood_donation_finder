@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { BLOOD_GROUPS } from '@/config/college';
 import type { Donor } from '@/lib/types/database';
 
@@ -25,7 +26,12 @@ export function AdminDonorTable({
   initialDonors,
   eligibilityDays,
 }: AdminDonorTableProps) {
+  const router = useRouter();
   const [donors, setDonors] = useState<Donor[]>(initialDonors);
+
+  useEffect(() => {
+    setDonors(initialDonors);
+  }, [initialDonors]);
   const [bloodGroupFilter, setBloodGroupFilter] = useState('ALL');
   const [availabilityFilter, setAvailabilityFilter] = useState('ALL');
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -252,11 +258,20 @@ export function AdminDonorTable({
         </div>
       ) : null}
 
-      <p className="text-sm text-gray-700">
-        Showing <strong>{filteredDonors.length}</strong> of{' '}
-        <strong>{donors.length}</strong> registered donors (eligibility window:{' '}
-        {eligibilityDays} days).
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-gray-700">
+          Showing <strong>{filteredDonors.length}</strong> of{' '}
+          <strong>{donors.length}</strong> registered donors (eligibility
+          window: {eligibilityDays} days).
+        </p>
+        <button
+          type="button"
+          onClick={() => router.refresh()}
+          className="min-h-[36px] cursor-pointer rounded-[4px] border border-gray-400 bg-white px-3 py-1 text-xs font-medium text-[#1F2937] hover:bg-gray-100"
+        >
+          Refresh list
+        </button>
+      </div>
 
       {filteredDonors.length === 0 ? (
         <div className="rounded-[4px] border border-gray-300 bg-white p-6 text-sm text-gray-700">
