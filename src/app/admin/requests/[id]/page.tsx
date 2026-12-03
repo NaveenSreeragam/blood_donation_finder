@@ -49,7 +49,10 @@ export default async function EditBloodRequestPage(props: {
   if (requestRes.error || !requestRes.data) {
     return (
       <div className="space-y-4">
-        <AdminNav coordinatorName={profile.full_name} />
+        <AdminNav
+        coordinatorName={profile.full_name}
+        isRoot={profile.role === 'root'}
+      />
         <div className="rounded-[4px] border border-gray-300 bg-white p-4 text-sm text-gray-700">
           <p className="font-bold text-[#1F2937]">Requirement not found</p>
           <p className="mt-1">
@@ -72,7 +75,10 @@ export default async function EditBloodRequestPage(props: {
 
   return (
     <div className="space-y-6">
-      <AdminNav coordinatorName={profile.full_name} />
+      <AdminNav
+        coordinatorName={profile.full_name}
+        isRoot={profile.role === 'root'}
+      />
 
       <div>
         <h1 className="text-xl font-bold text-[#1F2937]">

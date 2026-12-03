@@ -6,6 +6,7 @@ import { AdminSignOutButton } from '@/components/AdminSignOutButton';
 
 interface AdminNavProps {
   coordinatorName: string;
+  isRoot?: boolean;
 }
 
 const LINKS = [
@@ -15,8 +16,12 @@ const LINKS = [
   { href: '/admin/notifications', label: 'Notifications' },
 ];
 
-export function AdminNav({ coordinatorName }: AdminNavProps) {
+export function AdminNav({ coordinatorName, isRoot = false }: AdminNavProps) {
   const pathname = usePathname();
+
+  const navLinks = isRoot
+    ? [...LINKS, { href: '/root', label: 'Root Panel' }]
+    : LINKS;
 
   return (
     <div className="space-y-3 border-b border-gray-300 pb-3">
@@ -33,7 +38,7 @@ export function AdminNav({ coordinatorName }: AdminNavProps) {
       </div>
 
       <nav aria-label="Admin sections" className="flex flex-wrap gap-2">
-        {LINKS.map((link) => {
+        {navLinks.map((link) => {
           const active =
             pathname === link.href || pathname.startsWith(`${link.href}/`);
           return (

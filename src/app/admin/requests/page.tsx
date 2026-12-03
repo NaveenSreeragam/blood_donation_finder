@@ -32,7 +32,10 @@ export default async function AdminRequestsPage() {
 
   return (
     <div className="space-y-4">
-      <AdminNav coordinatorName={profile.full_name} />
+      <AdminNav
+        coordinatorName={profile.full_name}
+        isRoot={profile.role === 'root'}
+      />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-bold text-[#1F2937]">Blood Requirements</h1>

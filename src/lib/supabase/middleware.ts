@@ -36,15 +36,17 @@ export async function updateSession(request: NextRequest) {
 
   const pathname = request.nextUrl.pathname;
   const isAdminRoute = pathname.startsWith('/admin');
-  const isLoginRoute = pathname === '/admin/login';
+  const isRootRoute = pathname.startsWith('/root');
+  const isPublicAdminAuthRoute =
+    pathname === '/admin/login' || pathname === '/admin/signup';
 
-  if (isAdminRoute && !isLoginRoute && !user) {
+  if ((isAdminRoute || isRootRoute) && !isPublicAdminAuthRoute && !user) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = '/admin/login';
     return NextResponse.redirect(loginUrl);
   }
 
-  if (isLoginRoute && user) {
+  if (pathname === '/admin/login' && user) {
     const dashboardUrl = request.nextUrl.clone();
     dashboardUrl.pathname = '/admin/dashboard';
     return NextResponse.redirect(dashboardUrl);

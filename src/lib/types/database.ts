@@ -40,12 +40,20 @@ export interface Donor {
   created_at: string;
 }
 
+export type UserRole = 'admin' | 'root';
+export type ApprovalStatus = 'pending' | 'approved' | 'rejected';
+
 export interface AdminProfile {
   id: string;
   organization_id: string;
   full_name: string;
-  role: 'admin';
+  role: UserRole;
   phone: string;
+  email: string | null;
+  approval_status: ApprovalStatus;
+  approved_by: string | null;
+  approved_at: string | null;
+  created_at: string;
 }
 
 export interface BloodRequest {

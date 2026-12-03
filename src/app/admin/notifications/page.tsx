@@ -38,7 +38,10 @@ export default async function AdminNotificationsPage() {
 
   return (
     <div className="space-y-4">
-      <AdminNav coordinatorName={profile.full_name} />
+      <AdminNav
+        coordinatorName={profile.full_name}
+        isRoot={profile.role === 'root'}
+      />
 
       <div>
         <h1 className="text-xl font-bold text-[#1F2937]">

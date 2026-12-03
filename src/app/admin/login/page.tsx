@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Script from 'next/script';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -177,6 +178,13 @@ export default function AdminLoginPage() {
         >
           {loading ? 'Signing in...' : 'Sign in'}
         </button>
+
+        <p className="border-t border-gray-200 pt-3 text-center text-sm text-gray-700">
+          New NSS coordinator?{' '}
+          <Link href="/admin/signup" className="font-medium text-[#1F2937] underline">
+            Request an account
+          </Link>
+        </p>
       </form>
     </div>
   );

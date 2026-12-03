@@ -20,16 +20,26 @@ function formatDateTime(iso: string): string {
 }
 
 export default async function AdminDashboardPage() {
-  const { supabase, user, profile } = await getAuthenticatedAdmin();
+  const { supabase, user, profile, rawProfile } = await getAuthenticatedAdmin();
   if (!user) {
     redirect('/admin/login');
   }
   if (!profile) {
     return (
       <div className="space-y-4 rounded-[4px] border border-gray-300 bg-white p-4">
-        <h1 className="text-lg font-bold text-[#1F2937]">Access denied</h1>
+        <h1 className="text-lg font-bold text-[#1F2937]">
+          {rawProfile?.approval_status === 'pending'
+            ? 'Pending Root Approval'
+            : rawProfile?.approval_status === 'rejected'
+              ? 'Account Request Rejected'
+              : 'Access denied'}
+        </h1>
         <p className="text-sm text-gray-700">
-          Your account is not assigned as an NSS coordinator admin.
+          {rawProfile?.approval_status === 'pending'
+            ? 'Your NSS coordinator account request is waiting for approval from the Root administrator. Please try again after approval.'
+            : rawProfile?.approval_status === 'rejected'
+              ? 'Your NSS coordinator account request was not approved by the Root administrator.'
+              : 'Your account is not assigned as an approved NSS coordinator admin.'}
         </p>
         <AdminSignOutButton />
       </div>
@@ -60,7 +70,10 @@ export default async function AdminDashboardPage() {
 
   return (
     <div className="space-y-6">
-      <AdminNav coordinatorName={profile.full_name} />
+      <AdminNav
+        coordinatorName={profile.full_name}
+        isRoot={profile.role === 'root'}
+      />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-bold text-[#1F2937]">Dashboard</h1>
