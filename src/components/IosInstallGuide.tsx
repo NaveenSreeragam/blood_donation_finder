@@ -51,7 +51,7 @@ export function IosInstallGuide({ children }: IosInstallGuideProps) {
           Install this app on your iPhone before registering
         </h2>
         <p className="mt-2 text-sm text-gray-700">
-          On iPhone, blood donation alerts only work when CampusBlood is opened
+          On iPhone, blood donation alerts only work when JEEVA-B is opened
           from your Home Screen. Safari and the Home Screen app do not share
           saved data, so please install the app first and then register inside
           it.
@@ -68,7 +68,7 @@ export function IosInstallGuide({ children }: IosInstallGuideProps) {
             Tap <strong>Add</strong> in the top-right corner.
           </li>
           <li>
-            Close Safari, open <strong>CampusBlood</strong> from your Home
+            Close Safari, open <strong>JEEVA-B</strong> from your Home
             Screen, and complete your registration there.
           </li>
         </ol>

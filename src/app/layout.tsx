@@ -3,9 +3,9 @@ import { Header } from '@/components/Header';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'CampusBlood - NSS Blood Donor Registry',
+  title: 'JEEVA-B - Joint Effort for Emergency Voluntary Assistance',
   description:
-    'Blood donor registry and requirement alerts for NSS college units.',
+    'Joint Effort for Emergency Voluntary Assistance — NSS blood donor registry and emergency requirement alerts.',
   manifest: '/manifest.json',
   icons: {
     icon: '/icons/icon-192.png',
@@ -14,7 +14,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
-    title: 'CampusBlood',
+    title: 'JEEVA-B',
   },
 };
 

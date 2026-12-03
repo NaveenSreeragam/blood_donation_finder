@@ -28,7 +28,7 @@ if (firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.messagin
   const messaging = firebase.messaging();
 
   messaging.onBackgroundMessage(function (payload) {
-    const title = (payload.notification && payload.notification.title) || 'CampusBlood Alert';
+    const title = (payload.notification && payload.notification.title) || 'JEEVA-B Alert';
     const body = (payload.notification && payload.notification.body) || 'Tap to view details.';
     const url = (payload.data && payload.data.url) || '/register';
 

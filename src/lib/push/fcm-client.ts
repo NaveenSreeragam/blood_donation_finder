@@ -71,7 +71,7 @@ export async function requestPushTokenFromBrowser(): Promise<{
     return {
       ok: false,
       error:
-        'This browser does not support web push notifications. On iPhone, open CampusBlood from your Home Screen (iOS 16.4+).',
+        'This browser does not support web push notifications. On iPhone, open JEEVA-B from your Home Screen (iOS 16.4+).',
     };
   }
 
@@ -90,7 +90,7 @@ export async function requestPushTokenFromBrowser(): Promise<{
       ok: false,
       error:
         permission === 'denied'
-          ? 'Notifications are blocked in your browser/device settings. Enable notifications for CampusBlood and try again.'
+          ? 'Notifications are blocked in your browser/device settings. Enable notifications for JEEVA-B and try again.'
           : 'Notification permission was not granted.',
     };
   }
@@ -148,7 +148,7 @@ export async function subscribeForegroundPush(
   const messaging = getMessaging(app);
 
   return onMessage(messaging, (payload) => {
-    const title = payload.notification?.title || 'CampusBlood Alert';
+    const title = payload.notification?.title || 'JEEVA-B Alert';
     const body = payload.notification?.body || '';
     const url = payload.data?.url;
     onReceive({ title, body, url });

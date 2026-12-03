@@ -87,7 +87,7 @@ export async function POST(request: NextRequest) {
 
   for (const row of tokens) {
     const result = await sendFcmWebPush(row.token, {
-      title: 'CampusBlood Test Alert',
+      title: 'JEEVA-B Test Alert',
       body: `Test push for ${donor.full_name} (${donor.blood_group}). Push alerts are working on this device.`,
       url: '/register',
       data: {
