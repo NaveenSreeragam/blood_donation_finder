@@ -1,8 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import Script from 'next/script';
 import {
   BLOOD_GROUPS,
   CLASS_OPTIONS,
@@ -21,6 +20,7 @@ import {
   type CampusOption,
 } from '@/components/CampusCombobox';
 import { EligibilityCheck } from '@/components/EligibilityCheck';
+import { TurnstileWidget } from '@/components/TurnstileWidget';
 import type { RequestUrgency } from '@/lib/types/database';
 import {
   requestPushTokenFromBrowser,
@@ -70,23 +70,6 @@ function getEligibilityInfo(
   };
 }
 
-declare global {
-  interface Window {
-    turnstile?: {
-      render: (
-        container: HTMLElement,
-        options: {
-          sitekey: string;
-          callback: (token: string) => void;
-          'expired-callback': () => void;
-          'error-callback': () => void;
-        }
-      ) => string;
-      reset: (widgetId?: string) => void;
-    };
-  }
-}
-
 export function DonorRegistrationForm() {
   const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '';
 
@@ -116,9 +99,7 @@ export function DonorRegistrationForm() {
 
   // Turnstile state
   const [turnstileToken, setTurnstileToken] = useState('');
-  const [turnstileScriptReady, setTurnstileScriptReady] = useState(false);
-  const turnstileContainerRef = useRef<HTMLDivElement | null>(null);
-  const turnstileWidgetIdRef = useRef<string | null>(null);
+  const [turnstileReset, setTurnstileReset] = useState(0);
 
   // Submission state
   const [submitting, setSubmitting] = useState(false);
@@ -246,29 +227,6 @@ export function DonorRegistrationForm() {
     }
   }, []);
 
-  useEffect(() => {
-    if (
-      !turnstileSiteKey ||
-      !eligibilityPassed ||
-      !turnstileScriptReady ||
-      !turnstileContainerRef.current ||
-      !window.turnstile ||
-      turnstileWidgetIdRef.current
-    ) {
-      return;
-    }
-
-    turnstileWidgetIdRef.current = window.turnstile.render(
-      turnstileContainerRef.current,
-      {
-        sitekey: turnstileSiteKey,
-        callback: (token: string) => setTurnstileToken(token),
-        'expired-callback': () => setTurnstileToken(''),
-        'error-callback': () => setTurnstileToken(''),
-      }
-    );
-  }, [turnstileSiteKey, eligibilityPassed, turnstileScriptReady]);
-
   async function handleRegisterSubmit(e: React.FormEvent) {
     e.preventDefault();
     setFieldErrors({});
@@ -309,10 +267,7 @@ export function DonorRegistrationForm() {
           setFieldErrors(data.fieldErrors);
         }
         setFormError(data.error || 'Could not complete registration.');
-        if (turnstileWidgetIdRef.current && window.turnstile) {
-          window.turnstile.reset(turnstileWidgetIdRef.current);
-          setTurnstileToken('');
-        }
+        setTurnstileReset((n) => n + 1);
         return;
       }
 
@@ -482,14 +437,6 @@ export function DonorRegistrationForm() {
 
   return (
     <div className="space-y-6">
-      {turnstileSiteKey && !savedAuth ? (
-        <Script
-          src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
-          strategy="afterInteractive"
-          onLoad={() => setTurnstileScriptReady(true)}
-        />
-      ) : null}
-
       {savedAuth ? (
         <div className="space-y-4">
           <div>
@@ -1133,11 +1080,11 @@ export function DonorRegistrationForm() {
             </div>
           </div>
 
-          {turnstileSiteKey ? (
-            <div className="pt-2">
-              <div ref={turnstileContainerRef} />
-            </div>
-          ) : null}
+          <TurnstileWidget
+            siteKey={turnstileSiteKey}
+            onToken={setTurnstileToken}
+            resetCounter={turnstileReset}
+          />
 
           <div className="pt-2">
             <button

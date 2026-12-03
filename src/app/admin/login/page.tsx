@@ -1,27 +1,10 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import Script from 'next/script';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
-
-declare global {
-  interface Window {
-    turnstile?: {
-      render: (
-        container: HTMLElement,
-        options: {
-          sitekey: string;
-          callback: (token: string) => void;
-          'expired-callback': () => void;
-          'error-callback': () => void;
-        }
-      ) => string;
-      reset: (widgetId?: string) => void;
-    };
-  }
-}
+import { TurnstileWidget } from '@/components/TurnstileWidget';
 
 export default function AdminLoginPage() {
   const router = useRouter();
@@ -33,31 +16,7 @@ export default function AdminLoginPage() {
   const [error, setError] = useState('');
 
   const [turnstileToken, setTurnstileToken] = useState('');
-  const [turnstileReady, setTurnstileReady] = useState(false);
-  const turnstileContainerRef = useRef<HTMLDivElement | null>(null);
-  const turnstileWidgetIdRef = useRef<string | null>(null);
-
-  useEffect(() => {
-    if (
-      !turnstileSiteKey ||
-      !turnstileReady ||
-      !turnstileContainerRef.current ||
-      !window.turnstile ||
-      turnstileWidgetIdRef.current
-    ) {
-      return;
-    }
-
-    turnstileWidgetIdRef.current = window.turnstile.render(
-      turnstileContainerRef.current,
-      {
-        sitekey: turnstileSiteKey,
-        callback: (token: string) => setTurnstileToken(token),
-        'expired-callback': () => setTurnstileToken(''),
-        'error-callback': () => setTurnstileToken(''),
-      }
-    );
-  }, [turnstileSiteKey, turnstileReady]);
+  const [turnstileReset, setTurnstileReset] = useState(0);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -80,10 +39,7 @@ export default function AdminLoginPage() {
 
       if (signInError) {
         setError('Invalid email or password.');
-        if (turnstileWidgetIdRef.current && window.turnstile) {
-          window.turnstile.reset(turnstileWidgetIdRef.current);
-          setTurnstileToken('');
-        }
+        setTurnstileReset((n) => n + 1);
         return;
       }
 
@@ -98,21 +54,13 @@ export default function AdminLoginPage() {
 
   return (
     <div className="mx-auto max-w-md space-y-4">
-      {turnstileSiteKey ? (
-        <Script
-          src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
-          strategy="afterInteractive"
-          onLoad={() => setTurnstileReady(true)}
-        />
-      ) : null}
-
       <div>
         <h1 className="text-xl font-bold text-[#1F2937]">
           NSS Coordinator Login
         </h1>
         <p className="mt-1 text-sm text-gray-700">
-          Sign in with your coordinator email and password. Admin accounts are
-          created by the NSS administrator.
+          Sign in with your coordinator email and password. New coordinator
+          accounts require Root approval.
         </p>
       </div>
 
@@ -165,11 +113,11 @@ export default function AdminLoginPage() {
           />
         </div>
 
-        {turnstileSiteKey ? (
-          <div className="pt-1">
-            <div ref={turnstileContainerRef} />
-          </div>
-        ) : null}
+        <TurnstileWidget
+          siteKey={turnstileSiteKey}
+          onToken={setTurnstileToken}
+          resetCounter={turnstileReset}
+        />
 
         <button
           type="submit"
@@ -181,7 +129,10 @@ export default function AdminLoginPage() {
 
         <p className="border-t border-gray-200 pt-3 text-center text-sm text-gray-700">
           New NSS coordinator?{' '}
-          <Link href="/admin/signup" className="font-medium text-[#1F2937] underline">
+          <Link
+            href="/admin/signup"
+            className="font-medium text-[#1F2937] underline"
+          >
             Request an account
           </Link>
         </p>

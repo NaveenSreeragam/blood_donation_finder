@@ -1,30 +1,13 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import Script from 'next/script';
 import {
   CampusCombobox,
   type CampusOption,
 } from '@/components/CampusCombobox';
+import { TurnstileWidget } from '@/components/TurnstileWidget';
 import { normalizeIndianPhone } from '@/lib/donor-registration/validation';
-
-declare global {
-  interface Window {
-    turnstile?: {
-      render: (
-        container: HTMLElement,
-        options: {
-          sitekey: string;
-          callback: (token: string) => void;
-          'expired-callback': () => void;
-          'error-callback': () => void;
-        }
-      ) => string;
-      reset: (widgetId?: string) => void;
-    };
-  }
-}
 
 export default function CoordinatorSignupPage() {
   const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '';
@@ -40,9 +23,7 @@ export default function CoordinatorSignupPage() {
   const [website, setWebsite] = useState(''); // Honeypot
 
   const [turnstileToken, setTurnstileToken] = useState('');
-  const [turnstileReady, setTurnstileReady] = useState(false);
-  const turnstileContainerRef = useRef<HTMLDivElement | null>(null);
-  const turnstileWidgetIdRef = useRef<string | null>(null);
+  const [turnstileReset, setTurnstileReset] = useState(0);
 
   const [submitting, setSubmitting] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -61,28 +42,6 @@ export default function CoordinatorSignupPage() {
       .catch(() => {})
       .finally(() => setLoadingOrgs(false));
   }, []);
-
-  useEffect(() => {
-    if (
-      !turnstileSiteKey ||
-      !turnstileReady ||
-      !turnstileContainerRef.current ||
-      !window.turnstile ||
-      turnstileWidgetIdRef.current
-    ) {
-      return;
-    }
-
-    turnstileWidgetIdRef.current = window.turnstile.render(
-      turnstileContainerRef.current,
-      {
-        sitekey: turnstileSiteKey,
-        callback: (token: string) => setTurnstileToken(token),
-        'expired-callback': () => setTurnstileToken(''),
-        'error-callback': () => setTurnstileToken(''),
-      }
-    );
-  }, [turnstileSiteKey, turnstileReady]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -117,10 +76,7 @@ export default function CoordinatorSignupPage() {
       if (!res.ok) {
         if (data.fieldErrors) setFieldErrors(data.fieldErrors);
         setFormError(data.error || 'Could not submit coordinator request.');
-        if (turnstileWidgetIdRef.current && window.turnstile) {
-          window.turnstile.reset(turnstileWidgetIdRef.current);
-          setTurnstileToken('');
-        }
+        setTurnstileReset((n) => n + 1);
         return;
       }
 
@@ -158,14 +114,6 @@ export default function CoordinatorSignupPage() {
 
   return (
     <div className="mx-auto max-w-lg space-y-4">
-      {turnstileSiteKey ? (
-        <Script
-          src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
-          strategy="afterInteractive"
-          onLoad={() => setTurnstileReady(true)}
-        />
-      ) : null}
-
       <div>
         <h1 className="text-xl font-bold text-[#1F2937]">
           NSS Coordinator Sign Up
@@ -302,11 +250,11 @@ export default function CoordinatorSignupPage() {
           ) : null}
         </div>
 
-        {turnstileSiteKey ? (
-          <div className="pt-1">
-            <div ref={turnstileContainerRef} />
-          </div>
-        ) : null}
+        <TurnstileWidget
+          siteKey={turnstileSiteKey}
+          onToken={setTurnstileToken}
+          resetCounter={turnstileReset}
+        />
 
         <div className="flex flex-wrap items-center gap-3 pt-2">
           <button
