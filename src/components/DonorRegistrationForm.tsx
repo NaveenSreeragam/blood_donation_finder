@@ -22,10 +22,7 @@ import {
 import { EligibilityCheck } from '@/components/EligibilityCheck';
 import { TurnstileWidget } from '@/components/TurnstileWidget';
 import type { RequestUrgency } from '@/lib/types/database';
-import {
-  requestPushTokenFromBrowser,
-  subscribeForegroundPush,
-} from '@/lib/push/fcm-client';
+import { requestPushTokenFromBrowser } from '@/lib/push/fcm-client';
 
 const STORAGE_KEY = 'campusblood_donor_auth';
 
@@ -119,11 +116,14 @@ export function DonorRegistrationForm() {
   const [pushLoading, setPushLoading] = useState(false);
   const [pushMessage, setPushMessage] = useState('');
   const [pushError, setPushError] = useState('');
-  const [foregroundAlert, setForegroundAlert] = useState<{
-    title: string;
-    body: string;
-    url?: string;
-  } | null>(null);
+
+  // Device linking state (for donors who registered on a laptop and want alerts on their phone)
+  const [isDesktopDevice, setIsDesktopDevice] = useState(false);
+  const [copyLinkMessage, setCopyLinkMessage] = useState('');
+  const [showManualLink, setShowManualLink] = useState(false);
+  const [manualLinkInput, setManualLinkInput] = useState('');
+  const [linkingDevice, setLinkingDevice] = useState(false);
+  const [linkError, setLinkError] = useState('');
 
   // Active requirements shown on Donor Dashboard (Phase 4)
   const [activeRequests, setActiveRequests] = useState<
@@ -156,16 +156,6 @@ export function DonorRegistrationForm() {
   }, []);
 
   useEffect(() => {
-    let unsubscribe = () => {};
-    subscribeForegroundPush((msg) => {
-      setForegroundAlert({ title: msg.title, body: msg.body, url: msg.url });
-    }).then((unsub) => {
-      unsubscribe = unsub;
-    });
-    return () => unsubscribe();
-  }, []);
-
-  useEffect(() => {
     if (!savedAuth) return;
     setLoadingRequests(true);
     fetch('/api/requests/active', { cache: 'no-store' })
@@ -181,7 +171,99 @@ export function DonorRegistrationForm() {
       .finally(() => setLoadingRequests(false));
   }, [savedAuth]);
 
+  async function linkWithCredentials(
+    donorIdToLink: string,
+    editKeyToLink: string
+  ) {
+    setLinkingDevice(true);
+    setLinkError('');
+    try {
+      const res = await fetch('/api/donors/self', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          donorId: donorIdToLink.trim(),
+          editKey: editKeyToLink.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.donor) {
+        setLinkError(
+          data?.error ||
+            'Could not link this device. Check that the link or key is complete and valid.'
+        );
+        return;
+      }
+
+      const linked: StoredDonorAuth = {
+        donorId: donorIdToLink.trim(),
+        editKey: editKeyToLink.trim(),
+        fullName: data.donor.full_name,
+        bloodGroup: data.donor.blood_group,
+        campusName: data.donor.campus_name,
+        isAvailable: Boolean(data.donor.is_available),
+        lastDonationDate: data.donor.last_donation_date || null,
+        pushEnabled: Boolean(data.donor.notifications_enabled),
+      };
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(linked));
+      window.dispatchEvent(new Event('campusblood-auth-changed'));
+      setSavedAuth(linked);
+      setSelfAvailable(linked.isAvailable);
+      setSelfLastDonation(linked.lastDonationDate || '');
+      setShowManualLink(false);
+      setManualLinkInput('');
+      setSuccessMessage(
+        'This device is now linked to your donor profile. Tap "Enable push alerts" below so this phone receives blood requirement notifications.'
+      );
+    } catch {
+      setLinkError('Network error while linking this device.');
+    } finally {
+      setLinkingDevice(false);
+    }
+  }
+
+  function parseLinkString(
+    raw: string
+  ): { donorId: string; editKey: string } | null {
+    const trimmed = raw.trim();
+    const hashPart = trimmed.includes('#link=')
+      ? trimmed.split('#link=')[1]
+      : trimmed;
+    const parts = hashPart.split(':');
+    if (parts.length !== 2 || !parts[0] || !parts[1]) return null;
+    return { donorId: parts[0].trim(), editKey: parts[1].trim() };
+  }
+
+  async function handleCopyPhoneLink() {
+    if (!savedAuth) return;
+    const url = `${window.location.origin}/register#link=${savedAuth.donorId}:${savedAuth.editKey}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopyLinkMessage(
+        'Phone link copied. Send it to yourself (e.g. WhatsApp) and open it on your phone, then tap "Enable push alerts".'
+      );
+    } catch {
+      setCopyLinkMessage(`Copy this private link manually: ${url}`);
+    }
+  }
+
   useEffect(() => {
+    const ua = window.navigator.userAgent || '';
+    const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+    setIsDesktopDevice(!isMobile);
+
+    // Support auto-linking via /register#link=<donorId>:<editKey>
+    const hash = window.location.hash || '';
+    if (hash.startsWith('#link=')) {
+      const parsedLink = parseLinkString(hash);
+      // Clear hash immediately so the key is not left in the address bar
+      window.history.replaceState(null, '', window.location.pathname);
+      if (parsedLink) {
+        linkWithCredentials(parsedLink.donorId, parsedLink.editKey);
+        return;
+      }
+    }
+
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (raw) {
@@ -582,26 +664,6 @@ export function DonorRegistrationForm() {
             </p>
           ) : null}
 
-          {foregroundAlert ? (
-            <div
-              role="status"
-              className="mt-3 rounded-[4px] border border-[#B3261E] bg-white p-3 text-sm text-[#1F2937]"
-            >
-              <p className="font-bold text-[#B3261E]">
-                {foregroundAlert.title}
-              </p>
-              <p className="mt-1">{foregroundAlert.body}</p>
-              {foregroundAlert.url && foregroundAlert.url !== '/register' ? (
-                <Link
-                  href={foregroundAlert.url}
-                  className="mt-2 inline-flex min-h-[44px] items-center rounded-[4px] bg-[#B3261E] px-3 py-2 text-xs font-medium text-white no-underline hover:bg-[#8F1D17]"
-                >
-                  Open requirement &amp; respond
-                </Link>
-              ) : null}
-            </div>
-          ) : null}
-
           <div className="mt-4 rounded-[4px] border border-gray-300 bg-gray-50 p-3">
             <h3 className="text-sm font-bold text-[#1F2937]">
               Push alerts on this device
@@ -704,6 +766,35 @@ export function DonorRegistrationForm() {
               </button>
             </div>
           </form>
+
+          {/* Link another device (e.g. laptop -> phone) */}
+          <div className="mt-5 border-t border-gray-200 pt-4">
+            <h3 className="text-sm font-bold text-[#1F2937]">
+              Get alerts on your phone (link another device)
+            </h3>
+            <p className="mt-1 text-xs text-gray-700">
+              If you registered on a laptop, copy your private phone link below,
+              send it to your phone (for example on WhatsApp), open it on your
+              phone, and tap <strong>Enable push alerts</strong>.
+            </p>
+            {copyLinkMessage ? (
+              <p
+                role="status"
+                className="mt-2 break-all rounded-[4px] border border-gray-400 bg-gray-50 p-2 text-xs text-[#1F2937]"
+              >
+                {copyLinkMessage}
+              </p>
+            ) : null}
+            <div className="mt-3">
+              <button
+                type="button"
+                onClick={handleCopyPhoneLink}
+                className="min-h-[44px] cursor-pointer rounded-[4px] border border-gray-400 bg-white px-4 py-2 text-sm font-medium text-[#1F2937] hover:bg-gray-100"
+              >
+                Copy phone link
+              </button>
+            </div>
+          </div>
         </section>
         </div>
       ) : (
@@ -716,6 +807,67 @@ export function DonorRegistrationForm() {
               Register with the NSS unit blood donor list. Your phone number is
               visible only to NSS coordinators and is never shown publicly.
             </p>
+          </div>
+
+          {isDesktopDevice ? (
+            <p className="rounded-[4px] border border-gray-300 bg-gray-50 p-3 text-xs text-gray-700">
+              <strong>Tip:</strong> For reliable mobile blood alerts, open
+              JEEVA-B on your phone to register. If you register on a laptop,
+              you can link your phone afterward from your Donor Dashboard.
+            </p>
+          ) : null}
+
+          <div className="rounded-[4px] border border-gray-300 bg-white p-3 text-sm">
+            <button
+              type="button"
+              onClick={() => setShowManualLink((v) => !v)}
+              className="min-h-[36px] cursor-pointer font-medium text-[#1F2937] underline"
+            >
+              {showManualLink
+                ? 'Hide device link form'
+                : 'Already registered on another device? Link this phone'}
+            </button>
+
+            {showManualLink ? (
+              <div className="mt-3 space-y-2 border-t border-gray-200 pt-3">
+                <label
+                  htmlFor="manual-link-input"
+                  className="block text-xs font-medium text-[#1F2937]"
+                >
+                  Paste your phone link copied from your Donor Dashboard
+                </label>
+                <input
+                  id="manual-link-input"
+                  type="text"
+                  placeholder="https://.../register#link=..."
+                  value={manualLinkInput}
+                  onChange={(e) => setManualLinkInput(e.target.value)}
+                  className={inputClass}
+                />
+                {linkError ? (
+                  <p role="alert" className="text-xs text-[#B3261E]">
+                    {linkError}
+                  </p>
+                ) : null}
+                <button
+                  type="button"
+                  disabled={linkingDevice}
+                  onClick={() => {
+                    const parsed = parseLinkString(manualLinkInput);
+                    if (!parsed) {
+                      setLinkError(
+                        'Paste the full phone link copied from your Donor Dashboard.'
+                      );
+                      return;
+                    }
+                    linkWithCredentials(parsed.donorId, parsed.editKey);
+                  }}
+                  className="min-h-[44px] cursor-pointer rounded-[4px] bg-[#B3261E] px-4 py-2 text-xs font-medium text-white hover:bg-[#8F1D17] disabled:opacity-60"
+                >
+                  {linkingDevice ? 'Linking...' : 'Link this device'}
+                </button>
+              </div>
+            ) : null}
           </div>
 
           {!eligibilityPassed ? (

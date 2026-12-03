@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Header } from '@/components/Header';
+import { ForegroundPushBanner } from '@/components/ForegroundPushBanner';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -33,6 +34,7 @@ export default function RootLayout({
     <html lang="en">
       <body className="min-h-screen bg-white text-[#1F2937] antialiased">
         <Header />
+        <ForegroundPushBanner />
         <main className="mx-auto w-full max-w-4xl px-4 py-6">{children}</main>
       </body>
     </html>
