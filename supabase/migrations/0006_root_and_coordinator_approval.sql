@@ -105,11 +105,31 @@ CREATE POLICY "Root can view all donors"
   TO authenticated
   USING (public.is_root());
 
+CREATE POLICY "Root can update all donors"
+  ON public.donors
+  FOR UPDATE
+  TO authenticated
+  USING (public.is_root())
+  WITH CHECK (public.is_root());
+
+CREATE POLICY "Root can delete all donors"
+  ON public.donors
+  FOR DELETE
+  TO authenticated
+  USING (public.is_root());
+
 CREATE POLICY "Root can view all blood requests"
   ON public.blood_requests
   FOR SELECT
   TO authenticated
   USING (public.is_root());
+
+CREATE POLICY "Root can update all blood requests"
+  ON public.blood_requests
+  FOR UPDATE
+  TO authenticated
+  USING (public.is_root())
+  WITH CHECK (public.is_root());
 
 CREATE POLICY "Root can view all request responses"
   ON public.request_responses
