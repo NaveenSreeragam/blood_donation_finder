@@ -323,7 +323,7 @@ export function EligibilityCheck({ onPass }: EligibilityCheckProps) {
   return (
     <form
       onSubmit={handleCheck}
-      className="space-y-5 rounded-[4px] border border-gray-300 bg-white p-4"
+      className="space-y-6 rounded-[4px] border border-gray-300 bg-white p-5 sm:p-6"
     >
       <div>
         <h2 className="text-base font-bold text-[#1F2937]">

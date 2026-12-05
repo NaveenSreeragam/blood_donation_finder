@@ -121,10 +121,6 @@ export function DonorRegistrationForm() {
   // Device linking state (for donors who registered on a laptop and want alerts on their phone)
   const [isDesktopDevice, setIsDesktopDevice] = useState(false);
   const [copyLinkMessage, setCopyLinkMessage] = useState('');
-  const [showManualLink, setShowManualLink] = useState(false);
-  const [manualLinkInput, setManualLinkInput] = useState('');
-  const [linkingDevice, setLinkingDevice] = useState(false);
-  const [linkError, setLinkError] = useState('');
 
   // Active requirements shown on Donor Dashboard (Phase 4)
   const [activeRequests, setActiveRequests] = useState<
@@ -176,8 +172,6 @@ export function DonorRegistrationForm() {
     donorIdToLink: string,
     editKeyToLink: string
   ) {
-    setLinkingDevice(true);
-    setLinkError('');
     try {
       const res = await fetch('/api/donors/self', {
         method: 'POST',
@@ -189,10 +183,6 @@ export function DonorRegistrationForm() {
       });
       const data = await res.json();
       if (!res.ok || !data?.donor) {
-        setLinkError(
-          data?.error ||
-            'Could not link this device. Check that the link or key is complete and valid.'
-        );
         return;
       }
 
@@ -211,15 +201,11 @@ export function DonorRegistrationForm() {
       setSavedAuth(linked);
       setSelfAvailable(linked.isAvailable);
       setSelfLastDonation(linked.lastDonationDate || '');
-      setShowManualLink(false);
-      setManualLinkInput('');
       setSuccessMessage(
-        'This device is now linked to your donor profile. Tap "Enable push alerts" below so this phone receives blood requirement notifications.'
+        'This phone is linked to your donor profile. Tap "Enable push alerts" below to receive notifications.'
       );
     } catch {
-      setLinkError('Network error while linking this device.');
-    } finally {
-      setLinkingDevice(false);
+      // Ignore transient error on auto-link
     }
   }
 
@@ -531,63 +517,99 @@ export function DonorRegistrationForm() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="py-2">
       {savedAuth ? (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
+        <div className="space-y-6">
+          {/* Donor header */}
+          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-gray-200 pb-5">
+            <div className="space-y-1">
               <h1 className="text-xl font-bold text-[#1F2937]">
                 Donor Dashboard
               </h1>
-              <p className="mt-1 text-sm text-gray-700">
-                {savedAuth.fullName
-                  ? `Registered as ${savedAuth.fullName}`
-                  : 'You are registered as a blood donor on this device.'}
+              <p className="text-sm text-gray-700">
+                {savedAuth.fullName || 'Registered donor'}
+                {savedAuth.bloodGroup ? ` · ${savedAuth.bloodGroup}` : ''}
               </p>
+              {savedAuth.campusName ? (
+                <p className="text-xs text-gray-600">{savedAuth.campusName}</p>
+              ) : null}
             </div>
+
             <button
               type="button"
               onClick={handleDonorSignOut}
-              className="min-h-[44px] cursor-pointer rounded-[4px] border border-gray-400 bg-white px-3 py-2 text-sm font-medium text-[#1F2937] hover:bg-gray-100"
+              className="min-h-[44px] cursor-pointer rounded-[4px] border border-gray-400 bg-white px-4 py-2 text-sm font-medium text-[#1F2937] hover:bg-gray-100"
             >
               Sign out
             </button>
           </div>
 
-          {/* Plain summary of donor status */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="rounded-[4px] border border-gray-300 bg-white p-4 text-sm">
-              <p className="text-xs font-medium text-gray-600">Donor profile</p>
-              <p className="mt-1 font-bold text-[#1F2937]">
-                {savedAuth.bloodGroup
-                  ? `Blood group: ${savedAuth.bloodGroup}`
-                  : 'Registered donor'}
-              </p>
-              {savedAuth.campusName ? (
-                <p className="mt-1 text-xs text-gray-600">
-                  Campus name: {savedAuth.campusName}
-                </p>
-              ) : null}
-            </div>
+          {successMessage ? (
+            <p
+              role="status"
+              className="rounded-[4px] border border-gray-400 bg-gray-50 p-4 text-sm text-[#1F2937]"
+            >
+              {successMessage}
+            </p>
+          ) : null}
 
-            <div className="rounded-[4px] border border-gray-300 bg-white p-4 text-sm">
+          {/* Two clean summary blocks */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5 rounded-[4px] border border-gray-300 bg-white p-5">
               <p className="text-xs font-medium text-gray-600">
                 Donation status
               </p>
-              <p className="mt-1 font-bold text-[#1F2937]">
+              <p className="text-base font-bold text-[#1F2937]">
                 {savedAuth.isAvailable ? 'Available' : 'Unavailable'}
               </p>
-              <p className="mt-1 text-xs text-gray-600">
-                {eligibilityInfo?.label} · Alerts:{' '}
-                {savedAuth.pushEnabled ? 'Enabled' : 'Not enabled'}
-              </p>
+              <p className="text-xs text-gray-600">{eligibilityInfo?.label}</p>
+            </div>
+
+            <div className="space-y-3 rounded-[4px] border border-gray-300 bg-white p-5">
+              <div>
+                <p className="text-xs font-medium text-gray-600">
+                  Push alerts on this device
+                </p>
+                <p className="mt-1 text-base font-bold text-[#1F2937]">
+                  {savedAuth.pushEnabled ? 'Enabled' : 'Not enabled'}
+                </p>
+              </div>
+
+              {pushMessage ? (
+                <p role="status" className="text-xs text-[#1F2937]">
+                  {pushMessage}
+                </p>
+              ) : null}
+
+              {pushError ? (
+                <p role="alert" className="text-xs text-[#B3261E]">
+                  {pushError}
+                </p>
+              ) : null}
+
+              <button
+                type="button"
+                disabled={pushLoading}
+                onClick={handleEnablePushNotifications}
+                className={
+                  savedAuth.pushEnabled
+                    ? 'min-h-[44px] cursor-pointer rounded-[4px] border border-gray-400 bg-white px-4 py-2 text-sm font-medium text-[#1F2937] hover:bg-gray-100 disabled:opacity-60'
+                    : 'min-h-[44px] cursor-pointer rounded-[4px] bg-[#B3261E] px-4 py-2 text-sm font-medium text-white hover:bg-[#8F1D17] disabled:opacity-60'
+                }
+              >
+                {pushLoading
+                  ? 'Enabling...'
+                  : savedAuth.pushEnabled
+                    ? 'Refresh push alerts'
+                    : 'Enable push alerts'}
+              </button>
             </div>
           </div>
 
-          {/* Active blood requirements list */}
+          {/* Active blood requirements */}
           <section
             aria-labelledby="donor-active-requests-heading"
-            className="space-y-3 rounded-[4px] border border-gray-300 bg-white p-4"
+            className="space-y-4 rounded-[4px] border border-gray-300 bg-white p-5 sm:p-6"
           >
             <h2
               id="donor-active-requests-heading"
@@ -614,9 +636,9 @@ export function DonorRegistrationForm() {
                   return (
                     <li
                       key={req.id}
-                      className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm"
+                      className="flex flex-wrap items-center justify-between gap-4 py-4 text-sm"
                     >
-                      <div>
+                      <div className="space-y-1">
                         <p className="font-bold text-[#1F2937]">
                           {req.blood_group} — {remaining} unit
                           {remaining === 1 ? '' : 's'} needed{' '}
@@ -637,7 +659,7 @@ export function DonorRegistrationForm() {
 
                       <Link
                         href={`/requests/${req.id}`}
-                        className="inline-flex min-h-[44px] items-center rounded-[4px] bg-[#B3261E] px-3 py-2 text-xs font-medium text-white no-underline hover:bg-[#8F1D17]"
+                        className="inline-flex min-h-[44px] items-center rounded-[4px] bg-[#B3261E] px-4 py-2 text-xs font-medium text-white no-underline hover:bg-[#8F1D17]"
                       >
                         View &amp; respond
                       </Link>
@@ -648,254 +670,118 @@ export function DonorRegistrationForm() {
             )}
           </section>
 
+          {/* Update availability & last donation */}
           <section
             aria-labelledby="self-manage-heading"
-            className="rounded-[4px] border border-gray-300 bg-white p-4"
+            className="space-y-5 rounded-[4px] border border-gray-300 bg-white p-5 sm:p-6"
           >
             <h2
               id="self-manage-heading"
               className="text-base font-bold text-[#1F2937]"
             >
-              Alerts &amp; availability
+              Update availability
             </h2>
 
-          {successMessage ? (
-            <p
-              role="status"
-              className="mt-3 rounded-[4px] border border-gray-400 bg-gray-50 p-3 text-sm text-[#1F2937]"
-            >
-              {successMessage}
-            </p>
-          ) : null}
-
-          {selfMessage ? (
-            <p
-              role="status"
-              className="mt-3 rounded-[4px] border border-gray-400 bg-gray-50 p-3 text-sm text-[#1F2937]"
-            >
-              {selfMessage}
-            </p>
-          ) : null}
-
-          {selfError ? (
-            <p
-              role="alert"
-              className="mt-3 rounded-[4px] border border-[#B3261E] bg-white p-3 text-sm text-[#B3261E]"
-            >
-              {selfError}
-            </p>
-          ) : null}
-
-          <div className="mt-4 rounded-[4px] border border-gray-300 bg-gray-50 p-3">
-            <h3 className="text-sm font-bold text-[#1F2937]">
-              Push alerts on this device
-            </h3>
-            <p className="mt-1 text-xs text-gray-700">
-              Status:{' '}
-              <strong>
-                {savedAuth.pushEnabled ? 'Enabled' : 'Not enabled yet'}
-              </strong>
-              . Tap the button below to allow blood requirement alerts on this
-              phone.
-            </p>
-
-            {pushMessage ? (
+            {selfMessage ? (
               <p
                 role="status"
-                className="mt-2 rounded-[4px] border border-gray-400 bg-white p-2 text-xs text-[#1F2937]"
+                className="rounded-[4px] border border-gray-400 bg-gray-50 p-3 text-sm text-[#1F2937]"
               >
-                {pushMessage}
+                {selfMessage}
               </p>
             ) : null}
 
-            {pushError ? (
+            {selfError ? (
               <p
                 role="alert"
-                className="mt-2 rounded-[4px] border border-[#B3261E] bg-white p-2 text-xs text-[#B3261E]"
+                className="rounded-[4px] border border-[#B3261E] bg-white p-3 text-sm text-[#B3261E]"
               >
-                {pushError}
+                {selfError}
               </p>
             ) : null}
 
-            <div className="mt-3">
-              <button
-                type="button"
-                disabled={pushLoading}
-                onClick={handleEnablePushNotifications}
-                className={
-                  savedAuth.pushEnabled
-                    ? 'min-h-[44px] cursor-pointer rounded-[4px] border border-gray-400 bg-white px-4 py-2 text-sm font-medium text-[#1F2937] hover:bg-gray-100 disabled:opacity-60'
-                    : 'min-h-[44px] cursor-pointer rounded-[4px] bg-[#B3261E] px-4 py-2 text-sm font-medium text-white hover:bg-[#8F1D17] disabled:opacity-60'
-                }
-              >
-                {pushLoading
-                  ? 'Enabling alerts...'
-                  : savedAuth.pushEnabled
-                    ? 'Refresh push alerts on this device'
-                    : 'Enable push alerts'}
-              </button>
-            </div>
-          </div>
-
-          <form onSubmit={handleSelfUpdate} className="mt-4 space-y-4">
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div>
-                <label
-                  htmlFor="self-last-donation"
-                  className="block text-sm font-medium text-[#1F2937]"
-                >
-                  Last donation date (optional)
-                </label>
-                <input
-                  id="self-last-donation"
-                  type="date"
-                  max={new Date().toISOString().split('T')[0]}
-                  value={selfLastDonation}
-                  onChange={(e) => setSelfLastDonation(e.target.value)}
-                  className={inputClass}
-                />
-              </div>
-
-              <div className="flex items-end">
-                <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm text-[#1F2937]">
+            <form onSubmit={handleSelfUpdate} className="space-y-5">
+              <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="self-last-donation"
+                    className="block text-sm font-medium text-[#1F2937]"
+                  >
+                    Last donation date (optional)
+                  </label>
                   <input
-                    type="checkbox"
-                    checked={selfAvailable}
-                    onChange={(e) => setSelfAvailable(e.target.checked)}
-                    className="h-5 w-5"
+                    id="self-last-donation"
+                    type="date"
+                    max={new Date().toISOString().split('T')[0]}
+                    value={selfLastDonation}
+                    onChange={(e) => setSelfLastDonation(e.target.value)}
+                    className={inputClass}
                   />
-                  <span>Available to donate blood</span>
-                </label>
+                </div>
+
+                <div className="flex items-end">
+                  <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm text-[#1F2937]">
+                    <input
+                      type="checkbox"
+                      checked={selfAvailable}
+                      onChange={(e) => setSelfAvailable(e.target.checked)}
+                      className="h-5 w-5"
+                    />
+                    <span>Available to donate blood</span>
+                  </label>
+                </div>
               </div>
-            </div>
 
-            <div className="flex flex-wrap items-center gap-3">
-              <button
-                type="submit"
-                disabled={selfSaving}
-                className="min-h-[44px] cursor-pointer rounded-[4px] bg-[#B3261E] px-4 py-2 text-sm font-medium text-white hover:bg-[#8F1D17] disabled:opacity-60"
-              >
-                {selfSaving ? 'Saving...' : 'Save status'}
-              </button>
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <button
+                  type="submit"
+                  disabled={selfSaving}
+                  className="min-h-[44px] cursor-pointer rounded-[4px] bg-[#B3261E] px-5 py-2 text-sm font-medium text-white hover:bg-[#8F1D17] disabled:opacity-60"
+                >
+                  {selfSaving ? 'Saving...' : 'Save status'}
+                </button>
 
-              <button
-                type="button"
-                disabled={selfSaving}
-                onClick={handleStopNotifications}
-                className="min-h-[44px] cursor-pointer rounded-[4px] border border-gray-400 bg-white px-4 py-2 text-sm font-medium text-[#1F2937] hover:bg-gray-100 disabled:opacity-60"
-              >
-                Stop notifications
-              </button>
-            </div>
-          </form>
+                <button
+                  type="button"
+                  disabled={selfSaving}
+                  onClick={handleStopNotifications}
+                  className="min-h-[44px] cursor-pointer rounded-[4px] border border-gray-400 bg-white px-4 py-2 text-sm font-medium text-[#1F2937] hover:bg-gray-100 disabled:opacity-60"
+                >
+                  Stop notifications
+                </button>
 
-          {/* Link another device (e.g. laptop -> phone) */}
-          <div className="mt-5 border-t border-gray-200 pt-4">
-            <h3 className="text-sm font-bold text-[#1F2937]">
-              Get alerts on your phone (link another device)
-            </h3>
-            <p className="mt-1 text-xs text-gray-700">
-              If you registered on a laptop, copy your private phone link below,
-              send it to your phone (for example on WhatsApp), open it on your
-              phone, and tap <strong>Enable push alerts</strong>.
-            </p>
-            {copyLinkMessage ? (
-              <p
-                role="status"
-                className="mt-2 break-all rounded-[4px] border border-gray-400 bg-gray-50 p-2 text-xs text-[#1F2937]"
-              >
-                {copyLinkMessage}
-              </p>
-            ) : null}
-            <div className="mt-3">
-              <button
-                type="button"
-                onClick={handleCopyPhoneLink}
-                className="min-h-[44px] cursor-pointer rounded-[4px] border border-gray-400 bg-white px-4 py-2 text-sm font-medium text-[#1F2937] hover:bg-gray-100"
-              >
-                Copy phone link
-              </button>
-            </div>
-          </div>
-        </section>
+                {isDesktopDevice ? (
+                  <button
+                    type="button"
+                    onClick={handleCopyPhoneLink}
+                    className="min-h-[44px] cursor-pointer rounded-[4px] border border-gray-300 bg-white px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                  >
+                    Copy phone link
+                  </button>
+                ) : null}
+              </div>
+
+              {copyLinkMessage ? (
+                <p
+                  role="status"
+                  className="break-all rounded-[4px] border border-gray-300 bg-gray-50 p-3 text-xs text-[#1F2937]"
+                >
+                  {copyLinkMessage}
+                </p>
+              ) : null}
+            </form>
+          </section>
         </div>
       ) : (
-        <div className="space-y-4">
-          <div>
+        <div className="space-y-6">
+          <div className="space-y-2">
             <h1 className="text-xl font-bold text-[#1F2937]">
               Blood Donor Registration
             </h1>
-            <p className="mt-1 text-sm text-gray-700">
+            <p className="text-sm text-gray-700">
               Register with the NSS unit blood donor list. Your phone number is
-              visible only to NSS coordinators and is never shown publicly.{' '}
-              <Link
-                href="/donor/login"
-                className="font-medium text-[#1F2937] underline"
-              >
-                Already registered? Donor login
-              </Link>
+              visible only to NSS coordinators and is never shown publicly.
             </p>
-          </div>
-
-          {isDesktopDevice ? (
-            <p className="rounded-[4px] border border-gray-300 bg-gray-50 p-3 text-xs text-gray-700">
-              <strong>Tip:</strong> For reliable mobile blood alerts, open
-              JEEVA-B on your phone to register. If you register on a laptop,
-              you can link your phone afterward from your Donor Dashboard.
-            </p>
-          ) : null}
-
-          <div className="rounded-[4px] border border-gray-300 bg-white p-3 text-sm">
-            <button
-              type="button"
-              onClick={() => setShowManualLink((v) => !v)}
-              className="min-h-[36px] cursor-pointer font-medium text-[#1F2937] underline"
-            >
-              {showManualLink
-                ? 'Hide device link form'
-                : 'Already registered on another device? Link this phone'}
-            </button>
-
-            {showManualLink ? (
-              <div className="mt-3 space-y-2 border-t border-gray-200 pt-3">
-                <label
-                  htmlFor="manual-link-input"
-                  className="block text-xs font-medium text-[#1F2937]"
-                >
-                  Paste your phone link copied from your Donor Dashboard
-                </label>
-                <input
-                  id="manual-link-input"
-                  type="text"
-                  placeholder="https://.../register#link=..."
-                  value={manualLinkInput}
-                  onChange={(e) => setManualLinkInput(e.target.value)}
-                  className={inputClass}
-                />
-                {linkError ? (
-                  <p role="alert" className="text-xs text-[#B3261E]">
-                    {linkError}
-                  </p>
-                ) : null}
-                <button
-                  type="button"
-                  disabled={linkingDevice}
-                  onClick={() => {
-                    const parsed = parseLinkString(manualLinkInput);
-                    if (!parsed) {
-                      setLinkError(
-                        'Paste the full phone link copied from your Donor Dashboard.'
-                      );
-                      return;
-                    }
-                    linkWithCredentials(parsed.donorId, parsed.editKey);
-                  }}
-                  className="min-h-[44px] cursor-pointer rounded-[4px] bg-[#B3261E] px-4 py-2 text-xs font-medium text-white hover:bg-[#8F1D17] disabled:opacity-60"
-                >
-                  {linkingDevice ? 'Linking...' : 'Link this device'}
-                </button>
-              </div>
-            ) : null}
           </div>
 
           {!eligibilityPassed ? (
@@ -910,7 +796,7 @@ export function DonorRegistrationForm() {
         <form
           onSubmit={handleRegisterSubmit}
           noValidate
-          className="space-y-4 rounded-[4px] border border-gray-300 bg-white p-4"
+          className="space-y-6 rounded-[4px] border border-gray-300 bg-white p-5 sm:p-6"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-bold text-[#1F2937]">
@@ -944,7 +830,7 @@ export function DonorRegistrationForm() {
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
             <div>
               <label
                 htmlFor="fullName"
@@ -1303,6 +1189,16 @@ export function DonorRegistrationForm() {
           </div>
         </form>
           )}
+
+          <p className="pt-2 text-center text-sm text-gray-700">
+            Already registered?{' '}
+            <Link
+              href="/donor/login"
+              className="font-medium text-[#1F2937] underline"
+            >
+              Sign in to Donor Dashboard
+            </Link>
+          </p>
         </div>
       )}
     </div>
