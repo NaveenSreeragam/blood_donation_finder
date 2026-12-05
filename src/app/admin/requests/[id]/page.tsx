@@ -104,6 +104,7 @@ export default async function EditBloodRequestPage(props: {
       <AdminRequestResponses
         requestId={req.id}
         isActive={req.status === 'active'}
+        createdAt={req.created_at}
         initialResponses={initialResponses}
       />
 

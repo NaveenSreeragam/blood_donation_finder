@@ -22,8 +22,11 @@ export interface ResponseRowWithDonor {
 interface AdminRequestResponsesProps {
   requestId: string;
   isActive: boolean;
+  createdAt: string;
   initialResponses: ResponseRowWithDonor[];
 }
+
+const FOLLOW_UP_AFTER_MINUTES = 10;
 
 function formatResponseStatus(status: ResponseStatus): string {
   switch (status) {
@@ -53,6 +56,7 @@ function formatTime(iso: string | null): string {
 export function AdminRequestResponses({
   requestId,
   isActive,
+  createdAt,
   initialResponses,
 }: AdminRequestResponsesProps) {
   const [responses, setResponses] =
@@ -60,6 +64,19 @@ export function AdminRequestResponses({
   const [filter, setFilter] = useState('ALL');
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const createdMs = new Date(createdAt).getTime();
+  const isPastFollowUpWindow =
+    isActive &&
+    !Number.isNaN(createdMs) &&
+    nowMs - createdMs >= FOLLOW_UP_AFTER_MINUTES * 60 * 1000;
+
+  const needsFollowUp = useCallback(
+    (status: ResponseStatus) =>
+      isPastFollowUpWindow && (status === 'notified' || status === 'seen'),
+    [isPastFollowUpWindow]
+  );
 
   const refreshResponses = useCallback(async () => {
     setRefreshing(true);
@@ -85,6 +102,7 @@ export function AdminRequestResponses({
   useEffect(() => {
     if (!isActive) return;
     const timer = window.setInterval(() => {
+      setNowMs(Date.now());
       refreshResponses();
     }, 15_000);
     return () => window.clearInterval(timer);
@@ -96,8 +114,12 @@ export function AdminRequestResponses({
     let canDonate = 0;
     let cannotDonate = 0;
     let noResponse = 0;
+    let followUp = 0;
 
     for (const r of responses) {
+      if (needsFollowUp(r.status)) {
+        followUp += 1;
+      }
       if (r.status === 'seen') {
         seen += 1;
         noResponse += 1;
@@ -110,8 +132,8 @@ export function AdminRequestResponses({
       }
     }
 
-    return { notified, seen, canDonate, cannotDonate, noResponse };
-  }, [responses]);
+    return { notified, seen, canDonate, cannotDonate, noResponse, followUp };
+  }, [responses, needsFollowUp]);
 
   const filtered = useMemo(() => {
     const sorted = [...responses].sort((a, b) => {
@@ -125,13 +147,16 @@ export function AdminRequestResponses({
     });
 
     if (filter === 'ALL') return sorted;
+    if (filter === 'FOLLOW_UP') {
+      return sorted.filter((r) => needsFollowUp(r.status));
+    }
     if (filter === 'NO_RESPONSE') {
       return sorted.filter(
         (r) => r.status === 'notified' || r.status === 'seen'
       );
     }
     return sorted.filter((r) => r.status === filter);
-  }, [responses, filter]);
+  }, [responses, filter, needsFollowUp]);
 
   return (
     <section
@@ -214,6 +239,11 @@ export function AdminRequestResponses({
           className="mt-1 block min-h-[44px] w-full rounded-[4px] border border-gray-300 bg-white px-3 py-2 text-sm text-[#1F2937]"
         >
           <option value="ALL">All ({counts.notified})</option>
+          {counts.followUp > 0 ? (
+            <option value="FOLLOW_UP">
+              Needs follow-up ({counts.followUp})
+            </option>
+          ) : null}
           <option value="can_donate">Can donate ({counts.canDonate})</option>
           <option value="seen">Seen ({counts.seen})</option>
           <option value="NO_RESPONSE">No response ({counts.noResponse})</option>
@@ -284,7 +314,12 @@ export function AdminRequestResponses({
                       : '—'}
                   </td>
                   <td className="px-3 py-2 font-medium text-[#1F2937]">
-                    {formatResponseStatus(row.status)}
+                    <div>{formatResponseStatus(row.status)}</div>
+                    {needsFollowUp(row.status) ? (
+                      <div className="mt-0.5 text-xs font-bold text-[#B3261E]">
+                        Needs follow-up (10+ min)
+                      </div>
+                    ) : null}
                   </td>
                   <td className="px-3 py-2 text-xs text-gray-700">
                     {formatTime(row.responded_at)}
