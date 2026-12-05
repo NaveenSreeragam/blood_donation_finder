@@ -4,6 +4,7 @@ import {
   generateEditKey,
   hashEditKey,
 } from '@/lib/donor-registration/edit-key';
+import { hashDonorPassword } from '@/lib/donor-registration/password';
 import { checkRegistrationRateLimit } from '@/lib/donor-registration/rate-limit';
 import { verifyTurnstileToken } from '@/lib/donor-registration/turnstile';
 import {
@@ -104,6 +105,7 @@ export async function POST(request: NextRequest) {
 
   const rawEditKey = generateEditKey();
   const editKeyHash = hashEditKey(rawEditKey);
+  const passwordHash = hashDonorPassword(data.password);
 
   // 6. Insert via service_role-only RPC
   const { data: donorId, error } = await supabase.rpc('register_donor', {
@@ -119,6 +121,7 @@ export async function POST(request: NextRequest) {
     p_last_donation_date: data.lastDonationDate,
     p_is_available: data.isAvailable,
     p_edit_key_hash: editKeyHash,
+    p_password_hash: passwordHash,
   });
 
   if (error) {

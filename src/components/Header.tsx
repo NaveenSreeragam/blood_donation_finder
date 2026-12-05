@@ -56,6 +56,14 @@ export function Header() {
           >
             {isRegisteredDonor ? 'My dashboard' : 'Donor registration'}
           </Link>
+          {!isRegisteredDonor ? (
+            <Link
+              href="/donor/login"
+              className="inline-flex min-h-[44px] items-center px-2 text-sm font-medium text-[#1F2937] underline-offset-4 hover:underline"
+            >
+              Donor login
+            </Link>
+          ) : null}
           <Link
             href="/requests"
             className="inline-flex min-h-[44px] items-center px-2 text-sm font-medium text-[#1F2937] underline-offset-4 hover:underline"

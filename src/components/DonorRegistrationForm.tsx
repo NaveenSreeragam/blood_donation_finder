@@ -87,6 +87,7 @@ export function DonorRegistrationForm() {
   const [year, setYear] = useState('');
   const [semester, setSemester] = useState('');
   const [phone, setPhone] = useState('');
+  const [password, setPassword] = useState('');
   const [neverDonated, setNeverDonated] = useState(false);
   const [lastDonationDate, setLastDonationDate] = useState('');
   const [isAvailable, setIsAvailable] = useState(true);
@@ -333,6 +334,7 @@ export function DonorRegistrationForm() {
           year,
           semester,
           phone: normalizedPhone,
+          password,
           lastDonationDate: neverDonated ? null : lastDonationDate || null,
           isAvailable,
           consentAccepted,
@@ -517,19 +519,39 @@ export function DonorRegistrationForm() {
       )
     : null;
 
+  function handleDonorSignOut() {
+    window.localStorage.removeItem(STORAGE_KEY);
+    window.dispatchEvent(new Event('campusblood-auth-changed'));
+    setSavedAuth(null);
+    setSuccessMessage('');
+    setSelfMessage('');
+    setSelfError('');
+    setPushMessage('');
+    setPushError('');
+  }
+
   return (
     <div className="space-y-6">
       {savedAuth ? (
         <div className="space-y-4">
-          <div>
-            <h1 className="text-xl font-bold text-[#1F2937]">
-              Donor Dashboard
-            </h1>
-            <p className="mt-1 text-sm text-gray-700">
-              {savedAuth.fullName
-                ? `Registered as ${savedAuth.fullName}`
-                : 'You are registered as a blood donor on this device.'}
-            </p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h1 className="text-xl font-bold text-[#1F2937]">
+                Donor Dashboard
+              </h1>
+              <p className="mt-1 text-sm text-gray-700">
+                {savedAuth.fullName
+                  ? `Registered as ${savedAuth.fullName}`
+                  : 'You are registered as a blood donor on this device.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleDonorSignOut}
+              className="min-h-[44px] cursor-pointer rounded-[4px] border border-gray-400 bg-white px-3 py-2 text-sm font-medium text-[#1F2937] hover:bg-gray-100"
+            >
+              Sign out
+            </button>
           </div>
 
           {/* Plain summary of donor status */}
@@ -805,7 +827,13 @@ export function DonorRegistrationForm() {
             </h1>
             <p className="mt-1 text-sm text-gray-700">
               Register with the NSS unit blood donor list. Your phone number is
-              visible only to NSS coordinators and is never shown publicly.
+              visible only to NSS coordinators and is never shown publicly.{' '}
+              <Link
+                href="/donor/login"
+                className="font-medium text-[#1F2937] underline"
+              >
+                Already registered? Donor login
+              </Link>
             </p>
           </div>
 
@@ -970,6 +998,32 @@ export function DonorRegistrationForm() {
                   Spaces, +91, or a leading 0 are removed automatically.
                 </p>
               )}
+            </div>
+
+            <div className="md:col-span-2">
+              <label
+                htmlFor="password"
+                className="block text-sm font-medium text-[#1F2937]"
+              >
+                Password (minimum 6 characters, used for Donor Login) *
+              </label>
+              <input
+                id="password"
+                name="password"
+                type="password"
+                required
+                minLength={6}
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                aria-invalid={Boolean(fieldErrors.password)}
+                className={inputClass}
+              />
+              {fieldErrors.password ? (
+                <p className="mt-1 text-xs text-[#B3261E]">
+                  {fieldErrors.password}
+                </p>
+              ) : null}
             </div>
 
             <CampusCombobox

@@ -21,6 +21,7 @@ export interface DonorRegistrationInput {
   year: string;
   semester: string;
   phone: string;
+  password: string;
   lastDonationDate?: string | null;
   isAvailable: boolean;
   consentAccepted: boolean;
@@ -41,6 +42,7 @@ export interface ValidatedDonorRegistration {
   year: YearOption;
   semester: SemesterOption;
   phone: string;
+  password: string;
   lastDonationDate: string | null;
   isAvailable: boolean;
 }
@@ -118,6 +120,11 @@ export function validateDonorRegistration(
       'Enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.';
   }
 
+  const password = input.password || '';
+  if (password.length < 6 || password.length > 72) {
+    errors.password = 'Enter a password between 6 and 72 characters.';
+  }
+
   let lastDonationDate: string | null = null;
   if (input.lastDonationDate && input.lastDonationDate.trim() !== '') {
     const trimmedDate = input.lastDonationDate.trim();
@@ -162,6 +169,7 @@ export function validateDonorRegistration(
       year: input.year as YearOption,
       semester: input.semester as SemesterOption,
       phone: normalizedPhone,
+      password,
       lastDonationDate,
       isAvailable: Boolean(input.isAvailable),
     },
