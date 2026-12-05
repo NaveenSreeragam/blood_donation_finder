@@ -64,25 +64,6 @@ export const SEMESTER_OPTIONS = [
 
 export type SemesterOption = (typeof SEMESTER_OPTIONS)[number];
 
-const DEFAULT_CAMPUSES = ['Main Campus', 'Engineering Block', 'Science Block'];
-
-export function getCampusNames(): string[] {
-  const raw = process.env.NEXT_PUBLIC_CAMPUS_NAMES;
-  if (!raw || !raw.trim()) {
-    return DEFAULT_CAMPUSES;
-  }
-  const parsed = raw
-    .split(',')
-    .map((item) => item.trim())
-    .filter(Boolean);
-  return parsed.length > 0 ? parsed : DEFAULT_CAMPUSES;
-}
-
 export const COLLEGE_CONFIG = {
-  organizationId:
-    process.env.NEXT_PUBLIC_DEFAULT_ORGANIZATION_ID ||
-    '00000000-0000-0000-0000-000000000001',
-  collegeName:
-    process.env.NEXT_PUBLIC_COLLEGE_NAME || 'NSS Unit - College Campus',
   eligibilityDays: Number(process.env.NEXT_PUBLIC_ELIGIBILITY_DAYS || 90),
 };

@@ -17,7 +17,7 @@ export async function GET() {
     appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID || '',
   };
 
-  const script = `/* CampusBlood FCM Service Worker */
+  const script = `/* JEEVA-B FCM Service Worker */
 importScripts('https://www.gstatic.com/firebasejs/11.6.1/firebase-app-compat.js');
 importScripts('https://www.gstatic.com/firebasejs/11.6.1/firebase-messaging-compat.js');
 
