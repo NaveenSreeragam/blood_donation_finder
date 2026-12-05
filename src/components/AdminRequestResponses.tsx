@@ -16,6 +16,8 @@ export interface ResponseRowWithDonor {
     division: string;
     phone: string;
     notifications_enabled: boolean;
+    is_available?: boolean;
+    is_active?: boolean;
   } | null;
 }
 
@@ -63,6 +65,8 @@ export function AdminRequestResponses({
     useState<ResponseRowWithDonor[]>(initialResponses);
   const [filter, setFilter] = useState('ALL');
   const [refreshing, setRefreshing] = useState(false);
+  const [resendingDonorId, setResendingDonorId] = useState<string | null>(null);
+  const [resendMessage, setResendMessage] = useState('');
   const [error, setError] = useState('');
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -97,6 +101,31 @@ export function AdminRequestResponses({
       setRefreshing(false);
     }
   }, [requestId]);
+
+  async function handleResendAlert(donorId: string, donorName: string) {
+    setResendingDonorId(donorId);
+    setResendMessage('');
+    setError('');
+    try {
+      const res = await fetch(`/api/admin/requests/${requestId}/resend`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ donorId }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || `Could not resend alert to ${donorName}.`);
+        return;
+      }
+      setResendMessage(
+        `Reminder notification resent to ${donorName} (${data.sent} device${data.sent === 1 ? '' : 's'}).`
+      );
+    } catch {
+      setError(`Network error while resending alert to ${donorName}.`);
+    } finally {
+      setResendingDonorId(null);
+    }
+  }
 
   // Auto-refresh every 15 seconds while the request is active
   useEffect(() => {
@@ -225,6 +254,15 @@ export function AdminRequestResponses({
         </p>
       ) : null}
 
+      {resendMessage ? (
+        <p
+          role="status"
+          className="rounded-[4px] border border-gray-400 bg-gray-50 p-2 text-xs text-[#1F2937]"
+        >
+          {resendMessage}
+        </p>
+      ) : null}
+
       <div className="max-w-xs">
         <label
           htmlFor="response-filter"
@@ -282,10 +320,25 @@ export function AdminRequestResponses({
                 <th className="px-3 py-2 font-semibold text-[#1F2937]">
                   Updated
                 </th>
+                {isActive ? (
+                  <th className="px-3 py-2 font-semibold text-[#1F2937]">
+                    Resend
+                  </th>
+                ) : null}
               </tr>
             </thead>
             <tbody>
-              {filtered.map((row) => (
+              {filtered.map((row) => {
+                const isAvailable =
+                  row.donors?.is_available !== false &&
+                  row.donors?.is_active !== false;
+                const canResend =
+                  isActive &&
+                  isAvailable &&
+                  Boolean(row.donors?.notifications_enabled);
+                const isResending = resendingDonorId === row.donor_id;
+
+                return (
                 <tr
                   key={row.id}
                   className="border-b border-gray-200 align-top last:border-b-0"
@@ -324,8 +377,32 @@ export function AdminRequestResponses({
                   <td className="px-3 py-2 text-xs text-gray-700">
                     {formatTime(row.responded_at)}
                   </td>
+                  {isActive ? (
+                    <td className="px-3 py-2">
+                      {canResend ? (
+                        <button
+                          type="button"
+                          disabled={isResending}
+                          onClick={() =>
+                            handleResendAlert(
+                              row.donor_id,
+                              row.donors?.full_name || 'donor'
+                            )
+                          }
+                          className="min-h-[36px] cursor-pointer rounded-[4px] border border-gray-400 bg-white px-2 py-1 text-xs font-medium text-[#1F2937] hover:bg-gray-100 disabled:opacity-50"
+                        >
+                          {isResending ? 'Sending...' : 'Resend alert'}
+                        </button>
+                      ) : (
+                        <span className="text-xs text-gray-500">
+                          {!isAvailable ? 'Unavailable' : 'Push off'}
+                        </span>
+                      )}
+                    </td>
+                  ) : null}
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

@@ -40,7 +40,7 @@ export default async function EditBloodRequestPage(props: {
     supabase
       .from('request_responses')
       .select(
-        'id, status, responded_at, donor_id, donors(full_name, blood_group, campus_name, class, division, phone, notifications_enabled)'
+        'id, status, responded_at, donor_id, donors(full_name, blood_group, campus_name, class, division, phone, notifications_enabled, is_available, is_active)'
       )
       .eq('request_id', id)
       .order('responded_at', { ascending: false, nullsFirst: false }),
